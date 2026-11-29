@@ -1,0 +1,6 @@
+data: {"id":"c3","object":"chat.completion.chunk","model":"llama-test","choices":[{"index":0,"delta":{"role":"assistant","content":"","tool_calls":[{"index":0,"function":{"name":"get_time","arguments":"{}"}}]},"finish_reason":null}]}
+
+data: {"id":"c3","object":"chat.completion.chunk","model":"llama-test","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop"}]}
+
+data: [DONE]
+

@@ -1,0 +1,10 @@
+data: {"id":"c2","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":"The user wants "},"finish_reason":null}]}
+
+data: {"id":"c2","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"content":null,"reasoning_content":"a greeting."},"finish_reason":null}]}
+
+data: {"id":"c2","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"content":"Hello!","reasoning_content":null},"finish_reason":null}]}
+
+data: {"id":"c2","object":"chat.completion.chunk","model":"deepseek-reasoner","choices":[{"index":0,"delta":{"content":""},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":20,"total_tokens":32}}
+
+data: [DONE]
+
