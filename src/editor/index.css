@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+/* The whole palette. Components use these names (bg-panel, text-dim, border-line) and nothing else. */
+@theme {
+  --color-bg: #0e0f11;
+  --color-panel: #151619;
+  --color-raised: #1d1f23;
+  --color-hover: #25272c;
+  --color-line: #26282d;
+  --color-text: #e3e4e8;
+  --color-dim: #9a9ca4;
+  --color-faint: #666870;
+  --color-accent: #ff8a3d;
+  --color-danger: #f2555a;
+  --color-axis-x: #e5484d;
+  --color-axis-y: #46a758;
+  --color-axis-z: #3e8ef7;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 16px;
+  -webkit-font-smoothing: antialiased;
+  /* An editor is an app, not a document: dragging across it should not select its labels. */
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+}
+
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* In the base layer, so that a class on an element can still turn its outline off. */
+@layer base {
+  :focus {
+    outline: none;
+  }
+
+  button:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 1px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+    outline-offset: -1px;
+  }
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
