@@ -16,7 +16,6 @@ import {
   allNodes,
   childrenOf,
   copySubtree,
-  DEFAULT_MATERIAL,
   findAsset,
   findNode,
   isSelfOrAncestor,
@@ -33,6 +32,8 @@ import {
 } from "../engine/scene/doc";
 import { History, type Change } from "../engine/scene/history";
 import { reparentTransform, round } from "../engine/scene/math";
+import { LIGHT_COLORS, newMaterial } from "./palette";
+import { WORDS } from "./words";
 
 export type Tool = "select" | "move" | "rotate" | "scale";
 export type Space = "world" | "local";
@@ -64,8 +65,6 @@ export interface ViewLink {
   /** The point on the ground under a place on the screen, or under the middle of the view. */
   groundPoint(clientX?: number, clientY?: number): Vec3;
 }
-
-const VERBS: Record<Tool, string> = { select: "Edit", move: "Move", rotate: "Rotate", scale: "Scale" };
 
 export class Editor {
   readonly history: History;
@@ -201,10 +200,10 @@ export class Editor {
   addPrimitive(shape: PrimitiveShape): void {
     const [x, , z] = this.spot();
     this.insert({
-      name: shape[0]!.toUpperCase() + shape.slice(1),
+      name: WORDS.shapes[shape],
       transform: { position: [x, primitiveBase(shape), z], rotation: [0, 0, 0], scale: [1, 1, 1] },
       mesh: { type: "primitive", shape },
-      material: DEFAULT_MATERIAL,
+      material: newMaterial(shape),
     });
   }
 
@@ -212,15 +211,15 @@ export class Editor {
     const [x, , z] = this.spot();
     if (type === "directional") {
       this.insert({
-        name: "Directional Light",
+        name: WORDS.lights.directional,
         transform: { position: [x, 5, z], rotation: [-50, 30, 0], scale: [1, 1, 1] },
-        light: { type, color: "#fff4e0", intensity: 2, castShadow: true },
+        light: { type, color: LIGHT_COLORS.directional, intensity: 2, castShadow: true },
       });
     } else {
       this.insert({
-        name: "Point Light",
+        name: WORDS.lights.point,
         transform: { position: [x, 2, z], rotation: [0, 0, 0], scale: [1, 1, 1] },
-        light: { type, color: "#ffd9a8", intensity: 12, castShadow: false },
+        light: { type, color: LIGHT_COLORS.point, intensity: 12, castShadow: false },
       });
     }
   }
@@ -228,7 +227,7 @@ export class Editor {
   /** A node with nothing to draw: a group for other nodes, or a marker for a position. */
   addEmpty(): void {
     const [x, , z] = this.spot();
-    this.insert({ name: "Empty", transform: { position: [x, 0, z], rotation: [0, 0, 0], scale: [1, 1, 1] } });
+    this.insert({ name: WORDS.group, transform: { position: [x, 0, z], rotation: [0, 0, 0], scale: [1, 1, 1] } });
   }
 
   deleteSelection(): void {
@@ -281,7 +280,7 @@ export class Editor {
   transform(edits: readonly TransformEdit[]): void {
     if (edits.length === 0) return;
     const commands = edits.map((edit): Command => ({ type: "update_node", id: edit.id, patch: { transform: edit.transform } }));
-    const label = `${VERBS[this.state.tool]} ${this.describe(edits.map((edit) => edit.id))}`;
+    const label = `${WORDS.verbs[this.state.tool]} ${this.describe(edits.map((edit) => edit.id))}`;
     this.execute(commands.length === 1 ? commands[0]! : { type: "batch", commands }, { label });
   }
 

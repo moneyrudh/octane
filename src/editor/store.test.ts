@@ -100,12 +100,12 @@ describe("adding and removing", () => {
     expect(names(editor)).toContain("Box 2");
   });
 
-  it("adds lights and empties", () => {
+  it("adds lights and groups", () => {
     const { editor } = editorWith(tree({}));
     editor.addLight("directional");
     editor.addLight("point");
     editor.addEmpty();
-    expect(names(editor)).toEqual(["Directional Light", "Point Light", "Empty"]);
+    expect(names(editor)).toEqual(["Sun", "Light", "Group"]);
     expect(sceneProblems(editor.getState().scene)).toEqual([]);
   });
 

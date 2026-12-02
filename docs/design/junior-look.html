@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;font:14px system-ui}[hidden]{display:none!important}img{max-width:100%}</style>
+<title>Octane Friendly Look</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout: a short brief, then the editor itself as one framed, working toy, then notes in two columns. */
+:root {
+  --bg: #EDF0FA; --panel: #FFFFFF; --inset: #F2F4FC; --ink: #1F2347; --dim: #5B6190; --line: #D5DAF0; --edge: rgba(31, 35, 71, .18);
+  --accent: #FF7A1A; --accent-soft: #FFE9D8; --accent-text: #B84E00;
+  --go: #2CC774; --go-deep: #17924F; --on-go: #06301A;
+  --sky-top: #AEDFFF; --sky-low: #EAF7FF; --sun: #FFC531; --chip: rgba(255, 255, 255, .88);
+  --x: #F0524F; --y: #2FB36D; --z: #3D8BFD;
+  --display: "Fredoka", ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --body: "Nunito", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111329; --panel: #1C1F3D; --inset: #262A4F; --ink: #F1F3FF; --dim: #A9AFD6; --line: #363B69; --edge: rgba(255, 255, 255, .24);
+    --accent: #FF8A3D; --accent-soft: #4B2F25; --accent-text: #FFA669;
+    --go: #2BD17A; --go-deep: #178A4C; --on-go: #06301A;
+    --sky-top: #181C40; --sky-low: #3B4080; --sun: #FFE08A; --chip: rgba(28, 31, 61, .88);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111329; --panel: #1C1F3D; --inset: #262A4F; --ink: #F1F3FF; --dim: #A9AFD6; --line: #363B69; --edge: rgba(255, 255, 255, .24);
+  --accent: #FF8A3D; --accent-soft: #4B2F25; --accent-text: #FFA669;
+  --go: #2BD17A; --go-deep: #178A4C; --on-go: #06301A;
+  --sky-top: #181C40; --sky-low: #3B4080; --sun: #FFE08A; --chip: rgba(28, 31, 61, .88);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 500 15px/1.5 var(--body); }
+.page { max-width: 1280px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 56px; display: flex; flex-direction: column; gap: 28px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button, input { font: inherit; color: inherit; }
+
+.brief { display: flex; flex-direction: column; gap: 8px; }
+.eyebrow { font: 800 13px/1 var(--body); color: var(--accent-text); letter-spacing: .02em; margin: 0; }
+h1 { font: 600 clamp(28px, 4vw, 40px)/1.1 var(--display); margin: 0; text-wrap: balance; }
+.lead { margin: 0; max-width: 68ch; font-size: 16px; color: var(--dim); }
+h2 { font: 600 20px/1.2 var(--display); margin: 0 0 10px; text-wrap: balance; }
+
+/* The chunky, pressable button every control in the editor is built from. */
+.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; font: 600 14px/1 var(--display); color: var(--ink); background: var(--panel); border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 3px 0 var(--line); cursor: pointer; transition: transform .06s, box-shadow .06s; }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 3px 0 var(--accent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.go { background: var(--go); border-color: var(--go-deep); box-shadow: 0 3px 0 var(--go-deep); color: var(--on-go); padding-inline: 16px; font-size: 16px; }
+.btn.icon { padding: 7px; border-radius: 12px; }
+.ic { flex: none; }
+
+.app { display: grid; grid-template-columns: 212px minmax(0, 1fr) 296px; grid-template-rows: auto 690px; grid-template-areas: "bar bar bar" "world mid side"; background: var(--panel); border: 2px solid var(--line); border-radius: 24px; box-shadow: 0 6px 0 var(--line); overflow: hidden; }
+.bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 14px; border-bottom: 2px solid var(--line); }
+.logo { display: flex; align-items: center; gap: 8px; font: 600 21px/1 var(--display); }
+.logo svg { color: var(--accent); }
+.text { font: 700 15px/1.2 var(--body); color: var(--ink); background: var(--inset); border: 2px solid transparent; border-radius: 12px; padding: 7px 10px; min-width: 0; }
+.text:hover { border-color: var(--line); }
+.project { width: 176px; }
+.spacer { flex: 1; }
+
+.h { font: 600 15px/1 var(--display); margin: 0; }
+.world { grid-area: world; border-right: 2px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.world > .h { padding: 14px 14px 8px; }
+.list { flex: 1; overflow: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
+.row { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border: 2px solid transparent; border-radius: 12px; background: none; font: 700 14px/1.2 var(--body); color: var(--ink); text-align: left; cursor: pointer; }
+.row:hover { background: var(--inset); }
+.row[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.row.child { margin-left: 18px; }
+.row.locked { cursor: default; color: var(--dim); }
+.row.locked:hover { background: none; }
+.row .nm { min-width: 0; overflow-wrap: anywhere; }
+.row .end { margin-left: auto; color: var(--dim); display: flex; }
+.row.off .nm { opacity: .5; text-decoration: line-through; }
+.row.group .ic { transition: transform .12s; color: var(--dim); }
+.row.group[aria-expanded="true"] .ic { transform: rotate(90deg); }
+.models { border-top: 2px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.dropzone { border: 2px dashed var(--line); border-radius: 14px; padding: 12px 10px; color: var(--dim); font-size: 13px; line-height: 1.35; text-align: center; }
+
+.mid { grid-area: mid; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.stage { position: relative; flex: 1; min-height: 0; background: linear-gradient(var(--sky-top), var(--sky-low)); overflow: hidden; }
+.stage > svg { position: absolute; left: 92px; top: 8px; width: calc(100% - 100px); height: calc(100% - 56px); touch-action: none; }
+.thing { cursor: grab; }
+.sun { fill: var(--sun); stroke: var(--sun); stroke-width: 3.5; stroke-linecap: round; }
+.halo { fill: none; stroke: var(--panel); stroke-width: 8; stroke-linejoin: round; }
+.outline { fill: none; stroke: var(--accent); stroke-width: 3.5; stroke-linejoin: round; }
+.ax { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.ax.x { stroke: var(--x); fill: var(--x); } .ax.y { stroke: var(--y); fill: var(--y); } .ax.z { stroke: var(--z); fill: var(--z); }
+.ax.ring { fill: none; stroke-width: 5; }
+.knob { fill: var(--panel); stroke: var(--ink); stroke-width: 2.5; pointer-events: none; }
+.pole { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 3 5; stroke-linecap: round; opacity: .45; }
+.dock { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.tool { flex-direction: column; justify-content: center; gap: 5px; width: 68px; padding: 9px 4px 8px; font-size: 13px; }
+.stagefoot { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.stagefoot > * { pointer-events: auto; }
+.hint { display: flex; align-items: center; gap: 7px; min-width: 0; background: var(--chip); border-radius: 999px; padding: 7px 13px; font: 700 13px/1.25 var(--body); }
+.snap { padding: 7px 11px; font-size: 13px; border-radius: 999px; }
+
+.shelf { border-top: 2px solid var(--line); padding: 12px 12px 15px; display: flex; flex-direction: column; gap: 9px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.tile { flex-direction: column; justify-content: center; gap: 4px; width: 74px; min-height: 72px; padding: 8px 4px 7px; font-size: 13px; }
+.tile.ghost { border: 2px dashed var(--line); border-radius: 14px; display: flex; align-items: center; color: var(--dim); text-align: center; font: 700 12px/1.25 var(--body); }
+
+.side { grid-area: side; border-left: 2px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.inspect { flex: 1; overflow: auto; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 15px; }
+.who { display: flex; align-items: center; gap: 8px; }
+.who .text { flex: 1; font: 600 17px/1.2 var(--display); }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.sw { position: relative; width: 27px; height: 27px; padding: 0; border-radius: 50%; border: 2px solid var(--edge); background: var(--c); cursor: pointer; overflow: hidden; }
+.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4.5px var(--ink); }
+.sw.more { background: conic-gradient(#E5484D, #FFC531, #2FA36B, #3D8BFD, #8E63F2, #FF7AB8, #E5484D); }
+.sw.more input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.slide { display: grid; grid-template-columns: 40px minmax(0, 1fr) 30px; align-items: center; gap: 8px; font: 700 13px/1 var(--body); }
+.slide output { text-align: right; font-variant-numeric: tabular-nums; }
+.slide input { width: 100%; margin: 0; accent-color: var(--accent); }
+.unit { font: 700 12px/1 var(--body); color: var(--dim); margin-left: 6px; }
+.surf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.surf .btn { flex-direction: column; justify-content: center; gap: 5px; padding: 8px 2px 7px; font-size: 12.5px; }
+.dot { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); }
+.dot.smooth { background: radial-gradient(circle at 35% 30%, #FFC59A, var(--accent) 72%); }
+.dot.shiny { background: radial-gradient(circle at 35% 30%, #FFFFFF 0 13%, #FFC59A 16%, var(--accent) 72%); }
+.dot.metal { background: linear-gradient(135deg, #F2F4F8, #8C93A8 55%, #C9CEDA); }
+.exact summary { font: 600 14px/1 var(--display); color: var(--dim); cursor: pointer; border-radius: 8px; }
+.nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 9px; }
+.nums label { display: flex; flex-direction: column; gap: 4px; font: 700 12px/1 var(--body); color: var(--dim); }
+.nums .text { width: 100%; padding: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.nothing { color: var(--dim); margin: 0; }
+
+.helper { border-top: 2px solid var(--line); background: var(--inset); padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 9px; }
+.helper .h { display: flex; align-items: center; gap: 6px; }
+.helper .h .ic { color: var(--accent); }
+.bubbles { display: flex; flex-direction: column; gap: 6px; max-height: 132px; overflow: auto; }
+.bubble { align-self: flex-start; max-width: 100%; background: var(--panel); border: 2px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 7px 10px; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.bubble.me { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--accent-soft); border-color: var(--accent); }
+.ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.idea { font: 700 12.5px/1 var(--body); padding: 6px 10px; border-radius: 999px; border: 2px solid var(--line); background: var(--panel); cursor: pointer; }
+.ask { display: flex; gap: 6px; }
+.ask .text { flex: 1; background: var(--panel); border-color: var(--line); }
+
+.notes { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px 44px; }
+.notes > div { min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+.words { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.words th { text-align: left; font: 800 13px/1 var(--body); color: var(--dim); padding: 0 12px 8px 0; }
+.words td { padding: 6px 12px 6px 0; border-top: 2px solid var(--line); }
+.words td:first-child { color: var(--dim); }
+.words td:last-child { font-weight: 800; }
+.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; max-width: 64ch; }
+.plain b { font-weight: 800; }
+
+@media (max-width: 1040px) {
+  .app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "bar bar" "mid mid" "world side"; }
+  .stage { flex: none; height: 540px; }
+  .mid { border-bottom: 2px solid var(--line); }
+  .list { max-height: 330px; }
+}
+@media (max-width: 680px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "mid" "side" "world"; }
+  .world { border-right: 0; border-top: 2px solid var(--line); }
+  .side { border-left: 0; }
+  .stage { height: 430px; }
+  .stage > svg { left: 8px; top: 86px; width: calc(100% - 16px); height: calc(100% - 150px); }
+  .dock { right: 12px; flex-direction: row; }
+  .tool { flex: 1; width: auto; min-width: 0; }
+  .bar .lbl { display: none; }
+  .project { flex: 1; width: auto; }
+  .spacer { display: none; }
+  .notes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .btn, .row.group .ic { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="brief">
+    <p class="eyebrow">octane · look and feel mockup</p>
+    <h1>The same editor, easier to pick up</h1>
+    <p class="lead">Everything the editor does today stays. What changes is how it reads to someone opening it for the first time, maybe at ten years old: plain words, big buttons with their names on them, shapes you can see before you add them, and a world that looks like a place. The frame below works. Add shapes from the shelf, drag them around, pick colors, press undo.</p>
+  </header>
+
+  <section class="app" aria-label="Mockup of the octane editor">
+    <div class="bar">
+      <span class="logo"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.6 21 6.8v10.4l-9 5.2-9-5.2V6.8z"/></svg>octane</span>
+      <input class="text project" id="project" value="My first world" aria-label="World name" autocomplete="off" spellcheck="false">
+      <span class="spacer"></span>
+      <button class="btn" id="undo" type="button" data-icon="undo" aria-label="Undo" title="Undo (⌘Z)"><span class="lbl">Undo</span></button>
+      <button class="btn" id="redo" type="button" data-icon="redo" aria-label="Redo" title="Redo (⇧⌘Z)"><span class="lbl">Redo</span></button>
+      <button class="btn go" id="play" type="button" aria-pressed="false"><span id="playicon"></span><span id="playlabel">Play</span></button>
+    </div>
+
+    <aside class="world">
+      <h2 class="h">In your world</h2>
+      <div class="list" id="list"></div>
+      <div class="models">
+        <h2 class="h">Your models</h2>
+        <div class="dropzone">Drop a model file here to use it in your world</div>
+      </div>
+    </aside>
+
+    <div class="mid">
+      <div class="stage" id="stage">
+        <svg id="view" viewBox="0 0 720 440" role="img" aria-label="A small island with a house, a tree, a blue box and a yellow ball"><g id="ground"></g><g id="scene"></g></svg>
+        <div class="dock" role="group" aria-label="Tools">
+          <button class="btn tool" type="button" data-tool="pick" data-icon="pick" data-size="24" title="Pick (Q)">Pick</button>
+          <button class="btn tool" type="button" data-tool="move" data-icon="move" data-size="24" title="Move (W)">Move</button>
+          <button class="btn tool" type="button" data-tool="turn" data-icon="turn" data-size="24" title="Turn (E)">Turn</button>
+          <button class="btn tool" type="button" data-tool="resize" data-icon="resize" data-size="24" title="Resize (R)">Resize</button>
+        </div>
+        <div class="stagefoot">
+          <span class="hint" data-icon="mouse" data-size="16"><span id="hint"></span></span>
+          <button class="btn snap" id="snap" type="button" data-icon="grid" data-size="16" aria-pressed="true">Snap to squares</button>
+        </div>
+      </div>
+      <div class="shelf">
+        <h2 class="h">Add a thing</h2>
+        <div class="tiles" id="tiles"></div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="inspect">
+        <p class="nothing" id="nothing" hidden>Nothing is picked. Click a thing in your world to change it.</p>
+        <div id="picked" style="display: contents">
+          <div class="who">
+            <span id="whoicon"></span>
+            <input class="text" id="name" aria-label="Name" autocomplete="off" spellcheck="false">
+            <button class="btn icon" id="hide" type="button" aria-label="Hide" title="Hide"></button>
+            <button class="btn icon" id="del" type="button" data-icon="trash" aria-label="Delete" title="Delete"></button>
+          </div>
+          <div class="field">
+            <h3 class="h">Color</h3>
+            <div class="swatches" id="swatches"></div>
+          </div>
+          <div class="field">
+            <h3 class="h">Size<span class="unit">in floor squares</span></h3>
+            <label class="slide">Wide <input type="range" id="wide" min="0.2" max="5" step="0.1"><output id="wideout"></output></label>
+            <label class="slide">Tall <input type="range" id="tall" min="0.2" max="5" step="0.1"><output id="tallout"></output></label>
+            <label class="slide">Deep <input type="range" id="deep" min="0.2" max="5" step="0.1"><output id="deepout"></output></label>
+          </div>
+          <div class="field">
+            <h3 class="h">Surface</h3>
+            <div class="surf" id="surf">
+              <button class="btn" type="button" data-surface="matte"><span class="dot"></span>Matte</button>
+              <button class="btn" type="button" data-surface="smooth"><span class="dot smooth"></span>Smooth</button>
+              <button class="btn" type="button" data-surface="shiny"><span class="dot shiny"></span>Shiny</button>
+              <button class="btn" type="button" data-surface="metal"><span class="dot metal"></span>Metal</button>
+            </div>
+          </div>
+          <details class="exact" id="exact">
+            <summary>Exact numbers</summary>
+            <div class="nums">
+              <label>X <input class="text" id="px" type="number" step="0.5"></label>
+              <label>Y <input class="text" id="py" type="number" step="0.5"></label>
+              <label>Z <input class="text" id="pz" type="number" step="0.5"></label>
+              <label>Turn <input class="text" id="turn" type="number" step="15"></label>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="helper">
+        <h2 class="h" data-icon="spark" data-size="18">Helper</h2>
+        <div class="bubbles" id="bubbles"><div class="bubble">Hi! Tell me what to build and I'll add it to your world.</div></div>
+        <div class="ideas">
+          <button class="idea" type="button">Add a pond</button>
+          <button class="idea" type="button">Build a castle</button>
+          <button class="idea" type="button">Make it night</button>
+        </div>
+        <form class="ask" id="ask">
+          <input class="text" id="idea" placeholder="Type an idea" aria-label="Your idea" autocomplete="off">
+          <button class="btn icon" type="submit" data-icon="send" aria-label="Send"></button>
+        </form>
+      </div>
+    </aside>
+  </section>
+
+  <section class="notes">
+    <div>
+      <div>
+        <h2>Words</h2>
+        <div style="overflow-x: auto">
+          <table class="words">
+            <thead><tr><th>Today</th><th>Proposed</th></tr></thead>
+            <tbody>
+              <tr><td>Rotate</td><td>Turn</td></tr>
+              <tr><td>Scale</td><td>Resize</td></tr>
+              <tr><td>Sphere</td><td>Ball</td></tr>
+              <tr><td>Torus</td><td>Donut</td></tr>
+              <tr><td>Plane</td><td>Floor</td></tr>
+              <tr><td>Directional light</td><td>Sun</td></tr>
+              <tr><td>Point light</td><td>Lamp</td></tr>
+              <tr><td>Empty</td><td>Group</td></tr>
+              <tr><td>Roughness, Metalness</td><td>Matte, Smooth, Shiny, Metal</td></tr>
+              <tr><td>Scene</td><td>In your world</td></tr>
+              <tr><td>Hex code</td><td>Color dots, with a picker for more</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h2>Your call</h2>
+        <ul class="plain">
+          <li>Is this the direction, or is it too young, or not young enough?</li>
+          <li>Light by default with dark as an option, or the other way round? Switch your system theme to see the dark version of this page.</li>
+          <li>Is there a word in the table you would rather keep as the real term?</li>
+        </ul>
+      </div>
+    </div>
+    <div>
+      <div>
+        <h2>What changes</h2>
+        <ul class="plain">
+          <li><b>The Add menu becomes a shelf</b> that is always on screen, with a picture of each shape.</li>
+          <li><b>Tools carry their names.</b> Shortcuts still work and show in the tooltips.</li>
+          <li><b>A thing can be dragged straight across the floor</b> without aiming at a handle first. The handles stay for exact moves.</li>
+          <li><b>Size is three sliders</b> measured in floor squares. Position and turn as numbers sit one click away under Exact numbers.</li>
+          <li><b>The dark void becomes a sky,</b> and the floor becomes a checkered island with an edge.</li>
+          <li><b>One hint under the view</b> replaces the shortcuts table and changes with the tool.</li>
+          <li><b>Sun and Ground start locked,</b> so a first click can't drag the floor away.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>What stays</h2>
+        <ul class="plain">
+          <li>The scene model, commands, undo and autosave. This is a new skin and a few new controls on the same store.</li>
+          <li>Every shortcut, the tree (groups, drag to reorder, rename, hide) and model import.</li>
+          <li>Dark mode.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Shown before it exists</h2>
+        <ul class="plain">
+          <li><b>Play</b> is roadmap step 5, scripts and physics. The button only shows where it would live.</li>
+          <li><b>Helper</b> is roadmap step 3, the agent in the editor. Here it answers with a canned line.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (selector) => document.querySelector(selector);
+  const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+  const round = (value, step) => Math.round(value / step) * step;
+  const tidy = (value) => Math.round(value * 100) / 100;
+
+  // ---- Icons ---------------------------------------------------------------
+  const ICONS = {
+    pick: '<path d="M5 3l14 7-6 2-2 6z"/>',
+    move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+    turn: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>',
+    resize: '<path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7"/>',
+    undo: '<path d="M8 5L3 10l5 5M3 10h11a6 6 0 0 1 0 12h-3"/>',
+    redo: '<path d="M16 5l5 5-5 5M21 10H10a6 6 0 0 0 0 12h3"/>',
+    play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>',
+    eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    lock: '<path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/>',
+    grid: '<path d="M4 4h16v16H4zM4 12h16M12 4v16"/>',
+    spark: '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" fill="currentColor"/>',
+    send: '<path d="M4 12l16-8-6 16-3-7z"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>',
+  };
+  const icon = (name, size = 20) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  document.querySelectorAll("[data-icon]").forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon, Number(el.dataset.size) || 20)));
+
+  // ---- Shapes, as unit meshes in a box from -0.5..0.5 wide and deep and 0..1 tall ----
+  const range = (n) => Array.from({ length: n }, (_, i) => i);
+  const ring = (n, r, y) => range(n).map((i) => { const a = Math.PI / n + (i * 2 * Math.PI) / n; return [r * Math.cos(a), y, r * Math.sin(a)]; });
+  const solid = (v, faces, inside) => ({ v, f: faces.map((idx) => ({ idx, inside })) });
+  const prism = (n, r) => solid([...ring(n, r, 0), ...ring(n, r, 1)], [range(n), range(n).map((i) => i + n), ...range(n).map((i) => [i, (i + 1) % n, ((i + 1) % n) + n, i + n])], [0, 0.5, 0]);
+  const pyramid = (n, r) => solid([...ring(n, r, 0), [0, 1, 0]], [range(n), ...range(n).map((i) => [i, (i + 1) % n, n])], [0, 0.3, 0]);
+  const ball = () => {
+    const t = (1 + Math.sqrt(5)) / 2, k = 0.5 / Math.hypot(1, t);
+    const v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(([x, y, z]) => [x * k, y * k + 0.5, z * k]);
+    return solid(v, [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]], [0, 0.5, 0]);
+  };
+  const donut = () => {
+    const N = 12, M = 6, R = 0.34, r = 0.16, v = [], f = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = (i * 2 * Math.PI) / N, b = (j * 2 * Math.PI) / M, d = R + r * Math.cos(b); v.push([d * Math.cos(a), 0.5 + 0.5 * Math.sin(b), d * Math.sin(a)]); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const i2 = (i + 1) % N, j2 = (j + 1) % M, a = ((i + 0.5) * 2 * Math.PI) / N; f.push({ idx: [i * M + j, i2 * M + j, i2 * M + j2, i * M + j2], inside: [R * Math.cos(a), 0.5, R * Math.sin(a)] }); }
+    return { v, f };
+  };
+  const MESH = { box: prism(4, Math.SQRT1_2), floor: prism(4, Math.SQRT1_2), roof: pyramid(4, Math.SQRT1_2), cylinder: prism(8, 0.5), cone: pyramid(8, 0.5), ball: ball(), lamp: ball(), donut: donut() };
+  const SHELF = [["box", "Box", "#3D8BFD", [1.5, 1.5, 1.5]], ["ball", "Ball", "#FFC531", [1.5, 1.5, 1.5]], ["cylinder", "Cylinder", "#8E63F2", [1.2, 1.8, 1.2]], ["cone", "Cone", "#1FB8B0", [1.5, 2, 1.5]], ["donut", "Donut", "#FF7AB8", [2, 0.7, 2]], ["floor", "Floor", "#9BD23C", [3, 0.2, 3]], ["lamp", "Lamp", "#FFE08A", [0.6, 0.6, 0.6]]];
+  const SWATCHES = ["#E5484D", "#FF8A3D", "#FFC531", "#9BD23C", "#2FA36B", "#1FB8B0", "#5CC8FF", "#3D8BFD", "#8E63F2", "#FF7AB8", "#8A5A3C", "#FFF1D6", "#9AA3B5", "#2B2F45"];
+  const SURFACE = { matte: [0.72, 0.36], smooth: [0.66, 0.46], shiny: [0.58, 0.66], metal: [0.45, 0.72], glow: [1, 0.12] };
+
+  // ---- Drawing: a fixed three-quarter view, lit from the upper right ----------
+  const S = 30, OX = 360, OY = 212;
+  const P = ([x, y, z]) => [OX + (x - z) * 0.866 * S, OY + (x + z) * 0.5 * S - y * S];
+  const LIGHT = (() => { const l = [0.6, 1, -0.3], n = Math.hypot(...l); return l.map((c) => c / n); })();
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const points = (list) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+
+  function tone(hex, lit, surface) {
+    let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    if (surface === "metal") rgb = rgb.map((c, i) => c * 0.6 + [184, 192, 208][i] * 0.4);
+    const [ambient, diffuse] = SURFACE[surface] ?? SURFACE.smooth, k = ambient + diffuse * lit;
+    return `rgb(${rgb.map((c) => Math.round(k <= 1 ? c * k : c + (255 - c) * Math.min(1, (k - 1) * 1.6))).join(",")})`;
+  }
+
+  /** The corners of a thing in the world, and its faces. */
+  function placed(t) {
+    const mesh = MESH[t.shape], a = ((t.turn || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), [w, h, d] = t.size;
+    const put = ([x, y, z]) => [t.at[0] + x * w * c + z * d * s, t.at[1] + (t.drop || 0) + y * h, t.at[2] - x * w * s + z * d * c];
+    return { v: mesh.v.map(put), f: mesh.f.map((f) => ({ idx: f.idx, inside: put(f.inside) })) };
+  }
+
+  /** The faces of a thing that point at the viewer, furthest first. */
+  function visible(t, project) {
+    const shape = placed(t), out = [];
+    for (const face of shape.f) {
+      const p = face.idx.map((i) => shape.v[i]), centre = p.reduce((sum, q) => sum.map((c, i) => c + q[i] / p.length), [0, 0, 0]);
+      let n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+      if (dot(n, sub(centre, face.inside)) < 0) n = n.map((c) => -c);
+      if (n[0] + n[1] + n[2] <= 1e-9) continue;
+      out.push({ depth: centre[0] + centre[1] + centre[2], pts: p.map(project), lit: Math.max(0, dot(n, LIGHT) / Math.hypot(...n)) });
+    }
+    return { faces: out.sort((a, b) => a.depth - b.depth), corners: shape.v };
+  }
+  const paint = (faces, t, stroke) => faces.map((f) => { const fill = tone(t.color, f.lit, t.shape === "lamp" ? "glow" : t.surface); return `<polygon points="${points(f.pts)}" fill="${fill}" stroke="${fill}" stroke-width="${stroke}" stroke-linejoin="round"/>`; }).join("");
+
+  function hull(list) {
+    const p = [...list].sort((a, b) => a[0] - b[0] || a[1] - b[1]), turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (source) => { const h = []; for (const q of source) { while (h.length > 1 && turn(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+    return [...half(p), ...half(p.reverse())];
+  }
+
+  function thumb(shape, color, width = 38, height = 34) {
+    const size = SHELF.find((s) => s[0] === shape)?.[3] ?? (shape === "roof" ? [1.6, 1, 1.6] : [1, 1, 1]);
+    const t = { shape, color, at: [0, 0, 0], size, surface: "smooth" };
+    const { faces } = visible(t, ([x, y, z]) => [(x - z) * 0.866, (x + z) * 0.5 - y]);
+    const all = faces.flatMap((f) => f.pts), xs = all.map((q) => q[0]), ys = all.map((q) => q[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, pad = Math.max(w, h) * 0.06;
+    return `<svg width="${width}" height="${height}" viewBox="${x0 - pad} ${y0 - pad} ${w + pad * 2} ${h + pad * 2}" aria-hidden="true">${paint(faces, t, 0.02)}</svg>`;
+  }
+
+  function ground() {
+    const quad = (corners, fill) => `<polygon points="${points(corners.map(P))}" fill="${fill}" stroke="${fill}" stroke-width=".8" stroke-linejoin="round"/>`;
+    let out = `<defs><clipPath id="floor"><polygon points="${points([[-6, 0, -6], [6, 0, -6], [6, 0, 6], [-6, 0, 6]].map(P))}"/></clipPath></defs>`;
+    out += '<g class="sun"><circle cx="655" cy="50" r="18"/><path d="M655 18v-7M655 82v7M623 50h-7M687 50h7M632 27l-5-5M678 73l5 5M678 27l5-5M632 73l-5 5"/></g>';
+    out += quad([[6, -0.15, -6], [6, -0.15, 6], [6, -0.75, 6], [6, -0.75, -6]], "#C98A56") + quad([[-6, -0.15, 6], [6, -0.15, 6], [6, -0.75, 6], [-6, -0.75, 6]], "#A56B3F");
+    out += quad([[6, 0, -6], [6, 0, 6], [6, -0.15, 6], [6, -0.15, -6]], "#5FB548") + quad([[-6, 0, 6], [6, 0, 6], [6, -0.15, 6], [-6, -0.15, 6]], "#4E9F3B");
+    for (let i = -6; i < 6; i++) for (let j = -6; j < 6; j++) out += quad([[i, 0, j], [i + 1, 0, j], [i + 1, 0, j + 1], [i, 0, j + 1]], (i + j) & 1 ? "#86D465" : "#7ACA58");
+    return out;
+  }
+
+  // ---- The world ---------------------------------------------------------------
+  let things = [
+    { id: 1, name: "Walls", shape: "box", group: "House", at: [-2.5, 0, -2.5], size: [3, 2, 2.6], color: "#FFF1D6", surface: "matte" },
+    { id: 2, name: "Roof", shape: "roof", group: "House", at: [-2.5, 2, -2.5], size: [3.5, 1.5, 3.1], color: "#E5484D", surface: "matte" },
+    { id: 3, name: "Trunk", shape: "cylinder", group: "Tree", at: [3, 0, -3], size: [0.6, 1.2, 0.6], color: "#8A5A3C", surface: "matte" },
+    { id: 4, name: "Leaves", shape: "cone", group: "Tree", at: [3, 1, -3], size: [2.2, 2.6, 2.2], color: "#2FA36B", surface: "matte" },
+    { id: 5, name: "Blue box", shape: "box", at: [1.5, 0, 1.5], size: [1.5, 1.5, 1.5], color: "#3D8BFD", surface: "smooth" },
+    { id: 6, name: "Ball", shape: "ball", at: [-2.5, 0, 2.5], size: [1.4, 1.4, 1.4], color: "#FFC531", surface: "shiny" },
+  ];
+  let picked = 5, nextId = 7, tool = "move", snap = true, playing = false, added = 0;
+  const closed = new Set(), undone = [], redone = [];
+  const SPOTS = [[4, 3.5], [-4.5, 0.5], [0.5, -4.5], [4.5, 0.5], [-0.5, 4.5], [-4.5, 4.5], [1, -1.5]];
+  const HINTS = { pick: "Drag a thing to slide it across the floor", move: "Drag a thing to slide it across the floor", turn: "Drag left or right on a thing to spin it", resize: "Drag up or down on a thing to grow or shrink it" };
+  const current = () => things.find((t) => t.id === picked);
+
+  const snapshot = () => JSON.stringify({ things: things.map(({ drop, ...rest }) => rest), picked, nextId });
+  function restore(text) { ({ things, picked, nextId } = JSON.parse(text)); render(); }
+  function remember(before) { undone.push(before); redone.length = 0; }
+  function act(change) { const before = snapshot(); change(); remember(before); render(); }
+
+  function gizmo(t) {
+    const centre = [t.at[0], t.at[1] + (t.drop || 0) + t.size[1] / 2, t.at[2]], from = P(centre), axes = [["z", [0, 0, 1]], ["x", [1, 0, 0]], ["y", [0, 1, 0]]];
+    if (tool === "turn") {
+      const r = Math.max(t.size[0], t.size[2]) * 0.72 + 0.5, a = ((t.turn || 0) * Math.PI) / 180;
+      const circle = range(40).map((i) => P([centre[0] + r * Math.cos((i * Math.PI) / 20), centre[1], centre[2] + r * Math.sin((i * Math.PI) / 20)]));
+      const [kx, ky] = P([centre[0] + r * Math.cos(a), centre[1], centre[2] - r * Math.sin(a)]);
+      return `<polygon class="ax y ring" points="${points(circle)}"/><circle class="knob" cx="${kx}" cy="${ky}" r="7"/>`;
+    }
+    return axes.map(([name, dir]) => {
+      const to = P(centre.map((c, i) => c + dir[i] * 1.75)), len = Math.hypot(to[0] - from[0], to[1] - from[1]), u = [(to[0] - from[0]) / len, (to[1] - from[1]) / len], n = [-u[1], u[0]];
+      const line = `<path class="ax ${name}" d="M${from[0]} ${from[1]}L${to[0]} ${to[1]}"/>`;
+      if (tool === "resize") return `${line}<rect class="knob" x="${to[0] - 7}" y="${to[1] - 7}" width="14" height="14" rx="3.5"/>`;
+      return `${line}<polygon class="ax ${name}" stroke-width="3" points="${points([[to[0] + u[0] * 11, to[1] + u[1] * 11], [to[0] - u[0] * 3 + n[0] * 7, to[1] - u[1] * 3 + n[1] * 7], [to[0] - u[0] * 3 - n[0] * 7, to[1] - u[1] * 3 - n[1] * 7]])}"/>`;
+    }).join("") + (tool === "resize" ? `<circle class="knob" cx="${from[0]}" cy="${from[1]}" r="6"/>` : "");
+  }
+
+  function renderScene() {
+    const shown = things.filter((t) => !t.hidden).sort((a, b) => a.at[0] + a.at[1] + a.at[2] - (b.at[0] + b.at[1] + b.at[2]));
+    let shadows = "", bodies = "", over = "";
+    for (const t of shown) {
+      const { faces, corners } = visible(t, P);
+      shadows += `<polygon points="${points(hull(corners.map(([x, y, z]) => P([x - 0.6 * y, 0, z + 0.3 * y]))))}"/>`;
+      let extra = "";
+      if (t.shape === "lamp") { const [cx, cy] = P([t.at[0], t.at[1] + (t.drop || 0) + t.size[1] / 2, t.at[2]]), [gx, gy] = P([t.at[0], 0, t.at[2]]); extra = `<path class="pole" d="M${cx} ${cy}L${gx} ${gy}"/><circle cx="${cx}" cy="${cy}" r="${t.size[0] * S * 1.5}" fill="${t.color}" opacity=".3"/>`; }
+      bodies += `<g class="thing" data-thing="${t.id}">${extra}${paint(faces, t, 0.8)}</g>`;
+      if (t.id === picked && !playing) { const edge = points(hull(corners.map(P))); over = `<polygon class="halo" points="${edge}"/><polygon class="outline" points="${edge}"/>${tool === "pick" ? "" : gizmo(t)}`; }
+    }
+    $("#scene").innerHTML = `<g clip-path="url(#floor)" fill="#1F2347" opacity=".17">${shadows}</g>${bodies}<g pointer-events="none">${over}</g>`;
+  }
+
+  function renderList() {
+    const row = (t, child) => `<button class="row${child ? " child" : ""}${t.hidden ? " off" : ""}" type="button" data-pick="${t.id}" aria-pressed="${t.id === picked}">${thumb(t.shape, t.color, 24, 22)}<span class="nm">${esc(t.name)}</span>${t.hidden ? `<span class="end">${icon("eyeoff", 15)}</span>` : ""}</button>`;
+    const locked = (name, glyph) => `<div class="row locked" title="Locked, so it can't be moved by accident">${icon(glyph, 20)}<span class="nm">${name}</span><span class="end">${icon("lock", 15)}</span></div>`;
+    let html = locked("Sun", "sun") + locked("Ground", "grid");
+    const seen = new Set();
+    for (const t of things) {
+      if (!t.group) { html += row(t, false); continue; }
+      if (seen.has(t.group)) continue;
+      seen.add(t.group);
+      const open = !closed.has(t.group);
+      html += `<button class="row group" type="button" data-group="${t.group}" aria-expanded="${open}">${icon("chev", 16)}<span class="nm">${t.group}</span></button>`;
+      if (open) html += things.filter((c) => c.group === t.group).map((c) => row(c, true)).join("");
+    }
+    $("#list").innerHTML = html;
+  }
+
+  function show(el, value) { if (document.activeElement !== el && el.value !== String(value)) el.value = value; }
+  function renderInspector() {
+    const t = current();
+    $("#nothing").hidden = Boolean(t);
+    $("#picked").hidden = !t;
+    if (!t) return;
+    $("#whoicon").innerHTML = thumb(t.shape, t.color, 32, 30);
+    show($("#name"), t.name);
+    $("#hide").innerHTML = icon(t.hidden ? "eyeoff" : "eye");
+    $("#hide").setAttribute("aria-label", t.hidden ? "Show" : "Hide");
+    $("#hide").setAttribute("aria-pressed", String(Boolean(t.hidden)));
+    document.querySelectorAll("#swatches [data-color]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.color === t.color.toUpperCase())));
+    ["wide", "tall", "deep"].forEach((id, i) => { $(`#${id}`).value = t.size[i]; $(`#${id}out`).textContent = tidy(t.size[i]); });
+    document.querySelectorAll("#surf [data-surface]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.surface === t.surface)));
+    ["px", "py", "pz"].forEach((id, i) => show($(`#${id}`), tidy(t.at[i])));
+    show($("#turn"), tidy(t.turn || 0));
+  }
+
+  function render() {
+    renderScene(); renderList(); renderInspector();
+    $("#undo").disabled = undone.length === 0;
+    $("#redo").disabled = redone.length === 0;
+    document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === tool)));
+    $("#snap").setAttribute("aria-pressed", String(snap));
+    $("#play").setAttribute("aria-pressed", String(playing));
+    $("#playicon").innerHTML = icon(playing ? "stop" : "play", 18);
+    $("#playlabel").textContent = playing ? "Stop" : "Play";
+    $("#hint").textContent = playing ? "Play mode. Your game would be running here." : HINTS[tool];
+  }
+
+  // ---- Controls ----------------------------------------------------------------
+  $("#ground").innerHTML = ground();
+  $("#tiles").innerHTML = SHELF.map(([shape, label, color]) => `<button class="btn tile" type="button" data-add="${shape}" title="Add a ${label.toLowerCase()}">${thumb(shape, color)}${label}</button>`).join("") + '<div class="tile ghost">Drop a model</div>';
+  $("#swatches").innerHTML = SWATCHES.map((c) => `<button class="sw" type="button" data-color="${c}" style="--c:${c}" aria-label="Color ${c}"></button>`).join("") + '<span class="sw more" title="More colors"><input type="color" id="custom" aria-label="More colors"></span>';
+
+  const bounce = (x) => { const n = 7.5625, d = 2.75; return x < 1 / d ? n * x * x : x < 2 / d ? n * (x -= 1.5 / d) * x + 0.75 : x < 2.5 / d ? n * (x -= 2.25 / d) * x + 0.9375 : n * (x -= 2.625 / d) * x + 0.984375; };
+  function dropIn(t) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const started = performance.now();
+    t.drop = 4;
+    const step = (now) => { const p = Math.min(1, (now - started) / 560); t.drop = 4 * (1 - bounce(p)); if (p === 1) delete t.drop; render(); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  $("#tiles").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-add]");
+    if (!button) return;
+    const [shape, label, color, size] = SHELF.find((s) => s[0] === button.dataset.add);
+    const spot = SPOTS[added % SPOTS.length], lap = Math.floor(added++ / SPOTS.length) * 0.5, count = things.filter((t) => t.shape === shape).length;
+    const t = { id: nextId, name: count ? `${label} ${count + 1}` : label, shape, at: [clamp(spot[0] - lap, -5.5, 5.5), shape === "lamp" ? 2 : 0, clamp(spot[1] - lap, -5.5, 5.5)], size: [...size], color, surface: "smooth" };
+    act(() => { things.push(t); picked = t.id; nextId++; });
+    dropIn(t);
+  });
+
+  $("#list").addEventListener("click", (event) => {
+    const group = event.target.closest("[data-group]"), row = event.target.closest("[data-pick]");
+    if (group) closed.has(group.dataset.group) ? closed.delete(group.dataset.group) : closed.add(group.dataset.group);
+    if (row) picked = Number(row.dataset.pick);
+    if (group || row) render();
+  });
+
+  document.querySelector(".dock").addEventListener("click", (event) => { const b = event.target.closest("[data-tool]"); if (b) { tool = b.dataset.tool; render(); } });
+  $("#snap").addEventListener("click", () => { snap = !snap; render(); });
+  $("#play").addEventListener("click", () => { playing = !playing; render(); });
+  $("#undo").addEventListener("click", () => { if (undone.length) { redone.push(snapshot()); restore(undone.pop()); } });
+  $("#redo").addEventListener("click", () => { if (redone.length) { undone.push(snapshot()); restore(redone.pop()); } });
+
+  $("#swatches").addEventListener("click", (event) => { const b = event.target.closest("[data-color]"), t = current(); if (b && t) act(() => (t.color = b.dataset.color)); });
+  $("#surf").addEventListener("click", (event) => { const b = event.target.closest("[data-surface]"), t = current(); if (b && t) act(() => (t.surface = b.dataset.surface)); });
+  $("#hide").addEventListener("click", () => { const t = current(); if (t) act(() => (t.hidden = !t.hidden)); });
+  $("#del").addEventListener("click", () => { if (current()) act(() => { things = things.filter((t) => t.id !== picked); picked = null; }); });
+
+  // A slider, the color picker and typing each report many small changes. Together they are one undo step.
+  let editing = null;
+  function steady(el, change) {
+    el.addEventListener("input", () => { const t = current(); if (!t) return; if (editing === null) { editing = snapshot(); remember(editing); } change(t, el); render(); });
+    el.addEventListener("change", () => (editing = null));
+    el.addEventListener("blur", () => (editing = null));
+  }
+  ["wide", "tall", "deep"].forEach((id, i) => steady($(`#${id}`), (t, el) => (t.size[i] = Number(el.value))));
+  ["px", "py", "pz"].forEach((id, i) => steady($(`#${id}`), (t, el) => { if (el.value !== "" && Number.isFinite(Number(el.value))) t.at[i] = clamp(Number(el.value), i === 1 ? 0 : -5.5, i === 1 ? 6 : 5.5); }));
+  steady($("#turn"), (t, el) => { if (el.value !== "" && Number.isFinite(Number(el.value))) t.turn = Number(el.value); });
+  steady($("#custom"), (t, el) => (t.color = el.value.toUpperCase()));
+  steady($("#name"), (t, el) => (t.name = el.value));
+
+  // Dragging in the view: slide along the floor, spin, or grow, depending on the tool.
+  const view = $("#view");
+  let drag = null;
+  const at = (event) => new DOMPoint(event.clientX, event.clientY).matrixTransform(view.getScreenCTM().inverse());
+  view.addEventListener("pointerdown", (event) => {
+    const hit = event.target.closest("[data-thing]");
+    picked = hit ? Number(hit.dataset.thing) : null;
+    const t = current();
+    if (t && !playing) {
+      const moving = t.group ? things.filter((m) => m.group === t.group) : [t];
+      drag = { from: at(event), before: snapshot(), moved: false, t, starts: moving.map((m) => [m, [...m.at]]), size: [...t.size], turn: t.turn || 0 };
+      view.setPointerCapture(event.pointerId);
+    }
+    render();
+  });
+  view.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    const now = at(event), dx = now.x - drag.from.x, dy = now.y - drag.from.y, { t } = drag;
+    if (!drag.moved) { if (Math.hypot(dx, dy) < 3) return; drag.moved = true; remember(drag.before); }
+    if (tool === "turn") t.turn = round(drag.turn + dx * 1.2, snap ? 15 : 1);
+    else if (tool === "resize") { const k = clamp(1 - dy * 0.012, 0.15, 5); t.size = drag.size.map((s) => clamp(round(s * k, 0.1), 0.2, 5)); }
+    else {
+      const own = drag.starts.find(([m]) => m === t)[1], step = snap ? 0.5 : 0.05;
+      const mx = clamp(round(own[0] + (dx / (0.866 * S) + dy / (0.5 * S)) / 2, step), -5.5, 5.5) - own[0], mz = clamp(round(own[2] + (dy / (0.5 * S) - dx / (0.866 * S)) / 2, step), -5.5, 5.5) - own[2];
+      for (const [m, start] of drag.starts) { m.at[0] = start[0] + mx; m.at[2] = start[2] + mz; }
+    }
+    render();
+  });
+  const release = () => (drag = null);
+  view.addEventListener("pointerup", release);
+  view.addEventListener("pointercancel", release);
+
+  // The helper is not built yet. It answers with one fixed line.
+  const say = (text, mine) => { const b = document.createElement("div"); b.className = mine ? "bubble me" : "bubble"; b.textContent = text; $("#bubbles").append(b); $("#bubbles").scrollTop = 1e6; };
+  document.querySelector(".ideas").addEventListener("click", (event) => { if (event.target.closest(".idea")) { $("#idea").value = event.target.textContent; $("#idea").focus(); } });
+  $("#ask").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = $("#idea").value.trim();
+    if (!text) return;
+    say(text, true);
+    say("I can't build in this mockup. In the real editor I would add it to your world and show you what changed.");
+    $("#idea").value = "";
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

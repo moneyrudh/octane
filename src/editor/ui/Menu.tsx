@@ -1,4 +1,4 @@
-// A pop-up menu: the Add menu in the toolbar and the right-click menu in the scene tree.
+// A pop-up menu: the scene menu in the top bar and the right-click menu in the scene list.
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -7,13 +7,13 @@ export type MenuEntry =
   | "separator"
   | { label: string; icon?: ReactNode; keys?: string; danger?: boolean; disabled?: boolean; onSelect: () => void };
 
-const ROW = 26;
-const WIDTH = 188;
+const ROW = 30;
+const WIDTH = 200;
 
 /** A menu at a point on the screen. It closes itself on a choice, a click elsewhere, or Escape. */
 export function Menu({ at, entries, onClose }: { at: { x: number; y: number }; entries: readonly MenuEntry[]; onClose: () => void }) {
   // Kept on screen: a menu opened near the bottom or right edge moves up or left.
-  const height = entries.reduce((sum, entry) => sum + (entry === "separator" ? 9 : ROW), 8);
+  const height = entries.reduce((sum, entry) => sum + (entry === "separator" ? 9 : ROW), 10);
   const left = Math.max(4, Math.min(at.x, window.innerWidth - WIDTH - 4));
   const top = Math.max(4, Math.min(at.y, window.innerHeight - height - 4));
   const first = entries.findIndex((entry) => entry !== "separator" && !entry.disabled);
@@ -44,7 +44,7 @@ export function Menu({ at, entries, onClose }: { at: { x: number; y: number }; e
     >
       <div
         role="menu"
-        className="absolute rounded-md bg-raised p-1 shadow-xl shadow-black/40 ring-1 ring-line"
+        className="absolute rounded-[10px] border border-line bg-panel p-1 shadow-lift"
         style={{ left, top, width: WIDTH }}
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={onKeyDown}
@@ -64,13 +64,13 @@ export function Menu({ at, entries, onClose }: { at: { x: number; y: number }; e
                 entry.onSelect();
               }}
               style={{ height: ROW }}
-              className={`flex w-full items-center gap-2 rounded px-2 text-left outline-none enabled:hover:bg-hover enabled:focus-visible:bg-hover disabled:opacity-35 ${
-                entry.danger ? "text-danger" : "text-text"
+              className={`flex w-full items-center gap-2 rounded-md px-2 text-left font-semibold outline-none enabled:hover:bg-inset enabled:focus-visible:bg-inset disabled:opacity-40 ${
+                entry.danger ? "text-danger" : "text-ink"
               }`}
             >
-              {entry.icon && <span className={entry.danger ? "" : "text-dim"}>{entry.icon}</span>}
+              {entry.icon && <span className={`flex w-[18px] shrink-0 justify-center ${entry.danger ? "" : "text-dim"}`}>{entry.icon}</span>}
               <span className="flex-1 truncate">{entry.label}</span>
-              {entry.keys && <span className="text-faint">{entry.keys}</span>}
+              {entry.keys && <span className="font-mono text-[11px] text-dim">{entry.keys}</span>}
             </button>
           ),
         )}
@@ -90,7 +90,7 @@ export function MenuButton({ label, entries, className, children }: { label: str
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={at !== null}
-        className={`${className} ${at ? "bg-hover text-text" : ""}`}
+        className={className}
         onClick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           setAt({ x: box.left, y: box.bottom + 4 });

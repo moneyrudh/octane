@@ -39,9 +39,10 @@ interface Grabbed {
   rotation: Vec3;
 }
 
-const SNAP = { translate: 0.5, rotateDegrees: 15, scale: 0.1 };
-/** The same red and blue as the grid's axis lines. */
-const AXIS_COLORS = { x: "#e5484d", y: "#46a758", z: "#3e8ef7", active: "#ffd166" };
+/** The steps a drag moves in while snapping is on: units, degrees, and a share of the object's size. */
+export const SNAP = { translate: 0.5, rotateDegrees: 15, scale: 0.1 };
+/** The same red and blue as the grid's axis lines, and the same three colors as X, Y and Z in the inspector. */
+const AXIS_COLORS = { x: "#e5484d", y: "#2fa36b", z: "#3d8bfd", active: "#ffd166" };
 
 export class TransformGizmo {
   private readonly controls: TransformControls;

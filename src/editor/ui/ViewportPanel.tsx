@@ -1,16 +1,30 @@
 // The 3D view, as a React component. All the drawing and interaction is the engine's
 // `Viewport`; this file creates it, feeds it the editor's state, and passes what the user
 // does in it back to the editor. Files and assets dropped here land where they are dropped.
+// The tools, and the options for how they behave, float over the view.
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
-import type { GizmoMode } from "../../engine/render/gizmo";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { SNAP, type GizmoMode } from "../../engine/render/gizmo";
 import { Viewport } from "../../engine/render/Viewport";
-import { useEditor } from "../hooks";
+import { useEditor, useEditorState } from "../hooks";
 import type { Tool } from "../store";
+import { WORDS } from "../words";
+import { BUTTON_BASE, Key, SEGMENT, SEGMENTS, Tip } from "./buttons";
 import { ASSET_DRAG, carriesFiles } from "./files";
+import { CursorIcon, GridIcon, MouseIcon, MoveIcon, RotateIcon, ScaleIcon } from "./icons";
 import { Toast } from "./Toast";
 
 const MODES: Record<Tool, GizmoMode | null> = { select: null, move: "translate", rotate: "rotate", scale: "scale" };
+
+const TOOLS: readonly { tool: Tool; keys: string; icon: ReactNode }[] = [
+  { tool: "select", keys: "Q", icon: <CursorIcon /> },
+  { tool: "move", keys: "W", icon: <MoveIcon /> },
+  { tool: "rotate", keys: "E", icon: <RotateIcon /> },
+  { tool: "scale", keys: "R", icon: <ScaleIcon /> },
+];
+
+/** The step each tool snaps to, as shown on the Snap button. Selecting has nothing to snap. */
+const STEPS: Record<Tool, string | undefined> = { select: undefined, move: String(SNAP.translate), rotate: `${SNAP.rotateDegrees}°`, scale: String(SNAP.scale) };
 
 let webgl: boolean | undefined;
 
@@ -68,8 +82,7 @@ export function ViewportPanel() {
 
   return (
     <div
-      ref={host}
-      className="absolute inset-0 overflow-hidden bg-bg"
+      className="@container absolute inset-0"
       onDragOver={(event) => {
         if (!wanted(event)) return;
         event.preventDefault();
@@ -89,17 +102,93 @@ export function ViewportPanel() {
         else void editor.importFiles([...event.dataTransfer.files], at);
       }}
     >
+      {/* The engine draws into this and nothing else is put inside it. */}
+      <div ref={host} className="absolute inset-0 overflow-hidden bg-bg" />
       {!supported && (
         <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-dim">
           <p className="max-w-xs">This browser cannot show 3D graphics. Turn on hardware acceleration, or try another browser.</p>
         </div>
       )}
+      <Tools />
+      <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
+        <Hint />
+        <Options />
+      </div>
       {dropping && (
-        <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border border-dashed border-accent/70 bg-accent/5">
-          <span className="rounded-md bg-raised px-3 py-1.5 shadow-lg ring-1 ring-line">Drop to place in the scene</span>
+        <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-[14px] border border-dashed border-accent bg-accent/5">
+          <span className="rounded-[10px] border border-line bg-panel px-3 py-2 font-semibold shadow-lift">Drop to place in the scene</span>
         </div>
       )}
       <Toast />
+    </div>
+  );
+}
+
+/** Which tool is in hand. On a narrow view the names go first, then the keys, and the icons stay. */
+function Tools() {
+  const editor = useEditor();
+  const tool = useEditorState((state) => state.tool);
+  return (
+    <div role="group" aria-label="Tools" className={`${SEGMENTS} absolute top-2.5 left-3 z-10 inline-flex max-w-[calc(100%-24px)] shadow-lift`}>
+      {TOOLS.map((entry) => (
+        <button
+          key={entry.tool}
+          type="button"
+          title={`${WORDS.tools[entry.tool]} (${entry.keys})`}
+          aria-label={WORDS.tools[entry.tool]}
+          aria-pressed={tool === entry.tool}
+          onClick={() => editor.setTool(entry.tool)}
+          className={`${SEGMENT} px-[9px] py-1.5`}
+        >
+          {entry.icon}
+          <span className="hidden @sm:inline">{WORDS.tools[entry.tool]}</span>
+          <Key className="hidden @lg:inline">{entry.keys}</Key>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What to do with the tool in hand. */
+function Hint() {
+  const tool = useEditorState((state) => state.tool);
+  const selected = useEditorState((state) => state.selection.length > 0);
+  return (
+    <p className="pointer-events-auto flex min-w-0 items-center gap-[7px] rounded-full border border-line bg-chip px-3 py-1.5 text-[12.5px]/[1.25] font-semibold text-dim">
+      <MouseIcon size={15} />
+      {selected ? WORDS.hints.tools[tool] : WORDS.hints.nothing}
+    </p>
+  );
+}
+
+/** How the tools behave: which way their handles point, and whether a drag moves in steps. */
+function Options() {
+  const editor = useEditor();
+  const tool = useEditorState((state) => state.tool);
+  const space = useEditorState((state) => state.space);
+  const snap = useEditorState((state) => state.snap);
+  const step = STEPS[tool];
+  return (
+    <div className="pointer-events-auto ml-auto flex items-center gap-1.5">
+      <div role="group" aria-label="Handle direction" className={`${SEGMENTS} inline-flex`}>
+        <Tip text="Handles follow the world" above>
+          <button type="button" aria-pressed={space === "world"} onClick={() => editor.setSpace("world")} className={`${SEGMENT} px-[9px] py-[5px]`}>
+            {WORDS.space.world}
+          </button>
+        </Tip>
+        <Tip text="Handles follow the object" above>
+          <button type="button" aria-pressed={space === "local"} onClick={() => editor.setSpace("local")} className={`${SEGMENT} px-[9px] py-[5px]`}>
+            {WORDS.space.local}
+          </button>
+        </Tip>
+      </div>
+      <Tip text={`Move in steps of ${SNAP.translate}, turn in steps of ${SNAP.rotateDegrees}°, scale in steps of ${SNAP.scale}`} above align="end">
+        <button type="button" aria-pressed={snap} onClick={() => editor.setSnap(!snap)} className={`${BUTTON_BASE} rounded-[11px] px-2.5 py-[7px]`}>
+          <GridIcon size={15} />
+          {WORDS.snap}
+          {step && <b className="font-mono text-[11.5px]/none font-medium">{step}</b>}
+        </button>
+      </Tip>
     </div>
   );
 }

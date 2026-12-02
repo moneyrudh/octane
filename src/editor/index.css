@@ -1,22 +1,36 @@
 @import "tailwindcss";
 
-/* The whole palette. Components use these names (bg-panel, text-dim, border-line) and nothing else. */
+/*
+ * The whole look: every color, typeface and shadow the editor uses. Components use these
+ * names (bg-panel, text-dim, border-line, font-display) and nothing else, so a second look
+ * is a second set of values here, not a second set of components.
+ * The reference for these values is docs/design/studio-look.html.
+ */
 @theme {
-  --color-bg: #0e0f11;
-  --color-panel: #151619;
-  --color-raised: #1d1f23;
-  --color-hover: #25272c;
-  --color-line: #26282d;
-  --color-text: #e3e4e8;
-  --color-dim: #9a9ca4;
-  --color-faint: #666870;
+  --color-bg: #111215;
+  --color-panel: #191b1f;
+  --color-inset: #23252b;
+  --color-hover: #2d3037;
+  --color-line: #30333b;
+  --color-edge: rgb(255 255 255 / 0.2);
+  --color-ink: #eeeff2;
+  --color-dim: #9a9eaa;
   --color-accent: #ff8a3d;
+  --color-accent-soft: #3d2a1e;
+  --color-accent-text: #ffa467;
+  --color-accent-light: #ffc59a;
+  --color-on-accent: #1f0e02;
   --color-danger: #f2555a;
+  --color-chip: rgb(25 27 31 / 0.9);
   --color-axis-x: #e5484d;
-  --color-axis-y: #46a758;
-  --color-axis-z: #3e8ef7;
+  --color-axis-y: #2fa36b;
+  --color-axis-z: #3d8bfd;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Figtree Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Figtree Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --shadow-lift: 0 4px 14px rgb(0 0 0 / 0.35);
 }
 
 html,
@@ -28,9 +42,10 @@ body,
 body {
   overflow: hidden;
   background: var(--color-bg);
-  color: var(--color-text);
-  font-size: 12px;
-  line-height: 16px;
+  color: var(--color-ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
   /* An editor is an app, not a document: dragging across it should not select its labels. */
   user-select: none;
@@ -50,9 +65,11 @@ input {
   }
 
   button:focus-visible,
+  select:focus-visible,
+  input[type="range"]:focus-visible,
   [tabindex]:focus-visible {
-    outline: 1px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
-    outline-offset: -1px;
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 }
 
@@ -63,4 +80,77 @@ input {
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
+}
+
+/*
+ * A slider. The parts of a range input can only be reached with these selectors, so this
+ * one control is styled here. `--portion` is how full it is, set by the component.
+ */
+.slider {
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: none;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--color-accent) var(--portion, 50%), var(--color-line) var(--portion, 50%));
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 2px solid var(--color-panel);
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+
+.slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+.slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-panel);
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+
+/*
+ * The dots on the Finish buttons: the same ball as a matte, a satin, a glossy and a metal
+ * surface would show it.
+ */
+.finish-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.finish-dot[data-finish="satin"] {
+  background: radial-gradient(circle at 35% 30%, var(--color-accent-light), var(--color-accent) 72%);
+}
+
+.finish-dot[data-finish="glossy"] {
+  background: radial-gradient(circle at 35% 30%, #fff 0 13%, var(--color-accent-light) 16%, var(--color-accent) 72%);
+}
+
+.finish-dot[data-finish="metal"] {
+  background: linear-gradient(135deg, #f2f4f8, #8c93a8 55%, #c9ceda);
 }

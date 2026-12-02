@@ -59,7 +59,7 @@ export class Grid extends Mesh<PlaneGeometry, ShaderMaterial> {
       uniforms: {
         uLine: { value: new Color("#ffffff") },
         uAxisX: { value: new Color("#e5484d") },
-        uAxisZ: { value: new Color("#3e8ef7") },
+        uAxisZ: { value: new Color("#3d8bfd") },
         uReach: { value: 100 },
       },
       transparent: true,

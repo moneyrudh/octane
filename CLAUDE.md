@@ -41,6 +41,18 @@ src/
 - **`ask_user` is a tool.** The agent can ask for a choice (a folder, a font, one of three options) and the UI renders it properly.
 - **Approval is required** for anything that reaches outside the scene (local files, network, desktop-only shell access).
 
+## Look and feel
+
+- **Audience:** teens and people in their 20s first, with kids welcome. Friendly, not childish, and not a pro-tool look.
+- **One look: dark grey with an orange accent.** There is no light theme and no theme switch. The reference is `docs/design/studio-look.html` (open it in a browser; also at https://claude.ai/artifact/3N8QdXhXLBGU2HMuVif9Wa).
+- **Junior mode (later, working name):** a setting for younger kids that swaps the colors and the words, using `docs/design/junior-look.html` (https://claude.ai/artifact/9SZnu7mz8rLgMYjA8VVmwk). Same app, same layout, same features: never a second build or a second set of components.
+- **So nothing is hardcoded in a component:**
+  - Colors, fonts, radii and shadows are tokens in `src/editor/index.css`. Components use the token classes (`bg-panel`, `text-dim`, `border-line`), never a hex value.
+  - The names of things (tools, shapes, panels, properties, hints) come from `src/editor/words.ts`. The agent's prompt will read the same table, so it calls things what the UI calls them.
+  - The colors and finishes offered for objects are in `src/editor/palette.ts`. These belong to the scene, not the theme.
+- Shared class strings are in `src/editor/ui/buttons.tsx`, `fields.tsx` and `panels.tsx`. Reuse them before writing a new button or field.
+- **Show a mockup before changing the look.** Add it to `docs/design/` once it is agreed.
+
 ## Roadmap (in order)
 
 1. **Agent core, headless:** loop, Anthropic + OpenAI-compatible adapters, streaming, cancellation, event log, a couple of trivial tools. Runnable from a script, tested against recorded responses.
