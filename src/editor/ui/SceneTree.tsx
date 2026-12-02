@@ -1,0 +1,342 @@
+// The outline of the scene: every node, indented under its parent. Click to select, drag to
+// reorder or to put one node inside another, double-click to rename.
+
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { childrenOf, findNode, isSelfOrAncestor, topLevelOnly, type Scene, type SceneNode } from "../../engine/scene/doc";
+import { useEditor, useEditorState } from "../hooks";
+import { TextField } from "./fields";
+import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon } from "./icons";
+import { DELETE, isTyping, MOD } from "./keys";
+import { Menu, type MenuEntry } from "./Menu";
+import { addEntries, NodeIcon } from "./nodes";
+import { PanelHeader } from "./panels";
+
+/** Marks a drag that carries the selected nodes. */
+const NODE_DRAG = "application/x-octane-nodes";
+const INDENT = 14;
+
+interface TreeRow {
+  readonly node: SceneNode;
+  readonly depth: number;
+  /** Has children, and they are showing. */
+  readonly open: boolean;
+  /** Hidden in the scene, itself or through a parent. */
+  readonly hidden: boolean;
+}
+
+/** Where a drag would put the nodes, and where to draw the mark that says so. */
+interface DropTarget {
+  readonly parent: string | null;
+  readonly before: string | null;
+  /** The row under the pointer. `null` for the empty space under the last row. */
+  readonly row: string | null;
+  readonly zone: "before" | "inside" | "after";
+}
+
+/** The rows on show, top to bottom: every node whose ancestors are all open. */
+function rowsOf(scene: Scene, collapsed: ReadonlySet<string>): TreeRow[] {
+  const rows: TreeRow[] = [];
+  const walk = (ids: readonly string[], depth: number, parentHidden: boolean) => {
+    for (const id of ids) {
+      const node = findNode(scene, id);
+      if (!node) continue;
+      const open = node.children.length > 0 && !collapsed.has(id);
+      const hidden = parentHidden || !node.visible;
+      rows.push({ node, depth, open, hidden });
+      if (open) walk(node.children, depth + 1, hidden);
+    }
+  };
+  walk(scene.roots, 0, false);
+  return rows;
+}
+
+export function SceneTree() {
+  const editor = useEditor();
+  const scene = useEditorState((state) => state.scene);
+  const selection = useEditorState((state) => state.selection);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; node: string | null } | null>(null);
+  const [drop, setDrop] = useState<DropTarget | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** Where a Shift-click range starts from. */
+  const anchor = useRef<string | null>(null);
+
+  const rows = rowsOf(scene, collapsed);
+  const selected = new Set(selection);
+
+  // Selecting something in the viewport that sits inside a closed node opens the way to it.
+  useEffect(() => {
+    let last = editor.getState().selection;
+    return editor.subscribe(() => {
+      const state = editor.getState();
+      if (state.selection === last) return;
+      last = state.selection;
+      const newest = state.selection.at(-1);
+      if (newest === undefined) return;
+      const above: string[] = [];
+      for (let id = findNode(state.scene, newest)?.parent ?? null; id !== null; id = findNode(state.scene, id)?.parent ?? null) above.push(id);
+      setCollapsed((current) => (above.some((id) => current.has(id)) ? new Set([...current].filter((id) => !above.includes(id))) : current));
+    });
+  }, [editor]);
+
+  useEffect(() => {
+    const newest = selection.at(-1);
+    if (newest !== undefined) list.current?.querySelector(`[data-node="${newest}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selection]);
+
+  // ---------------------------------------------------------------------------
+  // Selecting
+  // ---------------------------------------------------------------------------
+
+  const selectOnly = (id: string) => {
+    anchor.current = id;
+    editor.select([id]);
+  };
+
+  /** Selects every row from the anchor to this one. This one ends up last, as the newest. */
+  const selectTo = (id: string) => {
+    const from = rows.findIndex((row) => row.node.id === anchor.current);
+    const to = rows.findIndex((row) => row.node.id === id);
+    if (from === -1 || to === -1) return selectOnly(id);
+    const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((row) => row.node.id);
+    editor.select(from > to ? range.reverse() : range);
+  };
+
+  const onRowClick = (event: MouseEvent, id: string) => {
+    if (event.shiftKey) {
+      selectTo(id);
+    } else if (event.metaKey || event.ctrlKey) {
+      anchor.current = id;
+      editor.pick(id, true);
+    } else {
+      selectOnly(id);
+    }
+  };
+
+  const toggle = (node: SceneNode) => {
+    const closing = !collapsed.has(node.id);
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (closing) next.add(node.id);
+      else next.delete(node.id);
+      return next;
+    });
+    // A selection must stay in sight. If closing a node would fold it away, select the node instead.
+    if (closing && selection.some((id) => id !== node.id && isSelfOrAncestor(scene, node.id, id))) selectOnly(node.id);
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    const newest = selection.at(-1);
+    const index = rows.findIndex((row) => row.node.id === newest);
+    const row = rows[index];
+    const go = (to: number) => {
+      const target = rows[to]?.node.id;
+      if (target === undefined) return;
+      if (event.shiftKey) selectTo(target);
+      else selectOnly(target);
+    };
+
+    if (event.key === "ArrowDown") go(index + 1);
+    else if (event.key === "ArrowUp") go(index === -1 ? rows.length - 1 : index - 1);
+    else if (event.key === "ArrowRight" && row) {
+      if (row.open) go(index + 1);
+      else if (row.node.children.length > 0) toggle(row.node);
+    } else if (event.key === "ArrowLeft" && row) {
+      if (row.open) toggle(row.node);
+      else if (row.node.parent !== null) selectOnly(row.node.parent);
+    } else if ((event.key === "Enter" || event.key === "F2") && row) setRenaming(row.node.id);
+    else return;
+    event.preventDefault();
+  };
+
+  // ---------------------------------------------------------------------------
+  // Dragging
+  // ---------------------------------------------------------------------------
+
+  /** Where the dragged nodes would go if dropped on this row at this height. `null` if they cannot go there. */
+  const targetOn = (row: TreeRow, event: DragEvent): DropTarget | null => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const height = (event.clientY - box.top) / box.height;
+    const zone = height < 0.25 ? "before" : height > 0.75 ? "after" : "inside";
+    const moving = topLevelOnly(scene, selection);
+    const { node } = row;
+
+    let parent: string | null;
+    let before: string | null = null;
+    if (zone === "inside") {
+      parent = node.id;
+    } else {
+      // Just under an open node is the place of its first child.
+      const intoNode = zone === "after" && row.open;
+      parent = intoNode ? node.id : node.parent;
+      const siblings = childrenOf(scene, parent);
+      const from = intoNode ? 0 : siblings.indexOf(node.id) + (zone === "after" ? 1 : 0);
+      before = siblings.slice(from).find((id) => !moving.includes(id)) ?? null;
+    }
+    const target = parent;
+    if (target !== null && moving.some((id) => isSelfOrAncestor(scene, id, target))) return null;
+    return { parent, before, row: node.id, zone };
+  };
+
+  const offer = (event: DragEvent, target: DropTarget | null) => {
+    if (!event.dataTransfer.types.includes(NODE_DRAG)) return;
+    event.stopPropagation();
+    if (target) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+    }
+    setDrop((current) => (current && target && current.parent === target.parent && current.before === target.before && current.row === target.row && current.zone === target.zone ? current : target));
+  };
+
+  const accept = (event: DragEvent, target: DropTarget | null) => {
+    if (!event.dataTransfer.types.includes(NODE_DRAG)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDrop(null);
+    if (!target) return;
+    editor.moveNodes(selection, target.parent, target.before);
+    const opened = target.parent;
+    if (opened !== null) setCollapsed((current) => (current.has(opened) ? new Set([...current].filter((id) => id !== opened)) : current));
+  };
+
+  const END: DropTarget = { parent: null, before: null, row: null, zone: "after" };
+
+  // ---------------------------------------------------------------------------
+  // Menus
+  // ---------------------------------------------------------------------------
+
+  const menuEntries = (): MenuEntry[] => {
+    const id = menu?.node;
+    if (id == null) return addEntries(editor);
+    const many = selection.length > 1;
+    return [
+      { label: "Rename", keys: "↵", disabled: many, onSelect: () => setRenaming(id) },
+      { label: "Duplicate", keys: `${MOD}D`, onSelect: () => editor.duplicateSelection() },
+      { label: "Frame in view", keys: "F", onSelect: () => editor.focusSelection() },
+      "separator",
+      { label: many ? `Delete ${selection.length} objects` : "Delete", keys: DELETE, danger: true, onSelect: () => editor.deleteSelection() },
+    ];
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PanelHeader title="Scene" />
+      <div
+        ref={list}
+        role="tree"
+        aria-label="Scene"
+        aria-multiselectable="true"
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto pb-6 outline-none"
+        onKeyDown={onKeyDown}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) editor.select([]);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenu({ x: event.clientX, y: event.clientY, node: null });
+        }}
+        onDragOver={(event) => offer(event, END)}
+        onDrop={(event) => accept(event, END)}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null);
+        }}
+      >
+        {rows.map((row) => {
+          const { node, depth } = row;
+          const isSelected = selected.has(node.id);
+          const mark = drop?.row === node.id ? drop.zone : undefined;
+          return (
+            <div
+              key={node.id}
+              role="treeitem"
+              aria-selected={isSelected}
+              aria-level={depth + 1}
+              aria-expanded={node.children.length > 0 ? row.open : undefined}
+              data-node={node.id}
+              draggable={renaming !== node.id}
+              style={{ paddingLeft: 4 + depth * INDENT }}
+              className={`group relative flex h-6 items-center pr-1 ${isSelected ? "bg-accent/15" : "hover:bg-hover/60"} ${mark === "inside" ? "ring-1 ring-accent ring-inset" : ""}`}
+              onClick={(event) => onRowClick(event, node.id)}
+              onDoubleClick={() => setRenaming(node.id)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!isSelected) selectOnly(node.id);
+                setMenu({ x: event.clientX, y: event.clientY, node: node.id });
+              }}
+              onDragStart={(event) => {
+                if (!isSelected) selectOnly(node.id);
+                event.dataTransfer.setData(NODE_DRAG, node.id);
+                event.dataTransfer.effectAllowed = "move";
+              }}
+              onDragEnd={() => setDrop(null)}
+              onDragOver={(event) => offer(event, targetOn(row, event))}
+              onDrop={(event) => accept(event, targetOn(row, event))}
+            >
+              {node.children.length > 0 ? (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={row.open ? "Collapse" : "Expand"}
+                  className="flex size-4 shrink-0 items-center justify-center text-faint hover:text-text"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggle(node);
+                  }}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                >
+                  {row.open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                </button>
+              ) : (
+                <span className="size-4 shrink-0" />
+              )}
+              <span className={`mr-1.5 ml-0.5 ${isSelected ? "text-accent" : "text-faint"} ${row.hidden ? "opacity-40" : ""}`}>
+                <NodeIcon node={node} />
+              </span>
+              {renaming === node.id ? (
+                <TextField
+                  label="Name"
+                  value={node.name}
+                  autoFocus
+                  className="h-5 min-w-0 flex-1 rounded-sm bg-bg px-1 ring-1 ring-accent/60"
+                  onCommit={(name) => editor.rename(node.id, name)}
+                  onDone={() => {
+                    setRenaming(null);
+                    list.current?.focus();
+                  }}
+                />
+              ) : (
+                <span className={`min-w-0 flex-1 truncate ${row.hidden ? "text-faint" : ""}`}>{node.name}</span>
+              )}
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={node.visible ? "Hide" : "Show"}
+                className={`flex size-5 shrink-0 items-center justify-center rounded text-faint hover:text-text ${node.visible ? "opacity-0 group-hover:opacity-100" : ""}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  editor.setVisible(isSelected ? selection : [node.id], !node.visible);
+                }}
+                onDoubleClick={(event) => event.stopPropagation()}
+              >
+                {node.visible ? <EyeIcon size={14} /> : <EyeOffIcon size={14} />}
+              </button>
+              {(mark === "before" || mark === "after") && (
+                <span
+                  className={`pointer-events-none absolute right-1 h-0.5 rounded bg-accent ${mark === "before" ? "-top-px" : "-bottom-px"}`}
+                  style={{ left: 8 + (depth + (mark === "after" && row.open ? 1 : 0)) * INDENT }}
+                />
+              )}
+            </div>
+          );
+        })}
+        {drop?.row === null && <div className="pointer-events-none mx-2 h-0.5 rounded bg-accent" />}
+        {rows.length === 0 && <p className="px-3 py-2 text-faint">Nothing here yet. Add something from the toolbar.</p>}
+      </div>
+      {menu && <Menu at={menu} entries={menuEntries()} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
