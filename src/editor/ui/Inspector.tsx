@@ -52,7 +52,7 @@ function NodeInspector({ node }: { node: SceneNode }) {
     <div className={PANEL}>
       <div className="flex items-center gap-1.5">
         <NodeThumb node={node} width={28} height={26} />
-        <TextField label="Name" value={node.name} onCommit={(name) => editor.rename(node.id, name)} className={`${NAME_FIELD} ${TITLE} flex-1 bg-inset`} />
+        <TextField label="Name" value={node.name} onCommit={(name) => editor.rename(node.id, name)} className={`${NAME_FIELD} ${TITLE} min-w-0 flex-1 bg-inset`} />
         <IconButton label={node.visible ? "Hide" : "Show"} active={!node.visible} align="end" onClick={() => editor.setVisible([node.id], !node.visible)}>
           {node.visible ? <EyeIcon /> : <EyeOffIcon />}
         </IconButton>
