@@ -10,7 +10,7 @@ export const LABEL = "w-[58px] shrink-0 truncate text-[12.5px]/none font-semibol
 /** The box around a value that can be typed. */
 const FIELD = "flex min-w-0 flex-1 items-center rounded-[7px] border border-transparent bg-inset transition-colors hover:border-line focus-within:border-accent";
 /** A line of text that looks like a field only when pointed at or typed in: the names of the scene and of an object. */
-export const NAME_FIELD = "min-w-0 rounded-lg border border-transparent px-[9px] py-[7px] transition-colors hover:border-line focus:border-accent";
+export const NAME_FIELD = "rounded-lg border border-transparent px-[9px] py-[7px] transition-colors hover:border-line focus:border-accent";
 
 /** A line of text. The edit is reported once, on Enter or when the field is left; Escape abandons it. */
 export function TextField({

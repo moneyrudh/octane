@@ -21,7 +21,7 @@ export function TopBar() {
         <span className="font-display text-[19px]/none font-bold tracking-[-0.01em]">octane</span>
       </span>
       <span className="flex min-w-0 items-center gap-1">
-        <TextField label="Scene name" value={name} onCommit={(value) => editor.renameScene(value)} className={`${NAME_FIELD} w-[180px] bg-transparent text-[13.5px]/[1.2] font-semibold focus:bg-inset`} />
+        <TextField label="Scene name" value={name} onCommit={(value) => editor.renameScene(value)} className={`${NAME_FIELD} max-w-100 min-w-10 bg-transparent field-sizing-content text-[13.5px]/[1.2] font-semibold focus:bg-inset`} />
         <MenuButton
           label="Scene menu"
           className="inline-flex shrink-0 items-center justify-center rounded-[9px] p-[7px] text-dim transition-colors hover:bg-inset hover:text-ink aria-expanded:bg-inset aria-expanded:text-ink"
