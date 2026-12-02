@@ -1,19 +1,20 @@
-// The outline of the scene: every node, indented under its parent. Click to select, drag to
+// The list of what is in the scene: every node, indented under its parent. Click to select, drag to
 // reorder or to put one node inside another, double-click to rename.
 
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { childrenOf, findNode, isSelfOrAncestor, topLevelOnly, type Scene, type SceneNode } from "../../engine/scene/doc";
 import { useEditor, useEditorState } from "../hooks";
 import { TextField } from "./fields";
-import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon } from "./icons";
+import { ChevronRight, EyeIcon, EyeOffIcon } from "./icons";
 import { DELETE, isTyping, MOD } from "./keys";
 import { Menu, type MenuEntry } from "./Menu";
-import { addEntries, NodeIcon } from "./nodes";
+import { WORDS } from "../words";
+import { addEntries, NodeThumb } from "./nodes";
 import { PanelHeader } from "./panels";
 
 /** Marks a drag that carries the selected nodes. */
 const NODE_DRAG = "application/x-octane-nodes";
-const INDENT = 14;
+const INDENT = 16;
 
 interface TreeRow {
   readonly node: SceneNode;
@@ -222,14 +223,14 @@ export function SceneTree() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PanelHeader title="Scene" />
+      <PanelHeader title={WORDS.panels.scene} />
       <div
         ref={list}
         role="tree"
         aria-label="Scene"
         aria-multiselectable="true"
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto pb-6 outline-none"
+        className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-6 outline-none"
         onKeyDown={onKeyDown}
         onClick={(event) => {
           if (event.target === event.currentTarget) editor.select([]);
@@ -257,8 +258,10 @@ export function SceneTree() {
               aria-expanded={node.children.length > 0 ? row.open : undefined}
               data-node={node.id}
               draggable={renaming !== node.id}
-              style={{ paddingLeft: 4 + depth * INDENT }}
-              className={`group relative flex h-6 items-center pr-1 ${isSelected ? "bg-accent/15" : "hover:bg-hover/60"} ${mark === "inside" ? "ring-1 ring-accent ring-inset" : ""}`}
+              style={{ marginLeft: depth * INDENT }}
+              className={`group relative flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold ${
+                isSelected ? "bg-accent-soft text-accent-text" : "hover:bg-inset"
+              } ${mark === "inside" ? "ring-1 ring-accent ring-inset" : ""}`}
               onClick={(event) => onRowClick(event, node.id)}
               onDoubleClick={() => setRenaming(node.id)}
               onContextMenu={(event) => {
@@ -281,27 +284,29 @@ export function SceneTree() {
                   type="button"
                   tabIndex={-1}
                   aria-label={row.open ? "Collapse" : "Expand"}
-                  className="flex size-4 shrink-0 items-center justify-center text-faint hover:text-text"
+                  className="flex h-5 w-3.5 shrink-0 items-center justify-center text-dim hover:text-ink"
                   onClick={(event) => {
                     event.stopPropagation();
                     toggle(node);
                   }}
                   onDoubleClick={(event) => event.stopPropagation()}
                 >
-                  {row.open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  <span className={`flex transition-transform duration-100 ${row.open ? "rotate-90" : ""}`}>
+                    <ChevronRight size={14} />
+                  </span>
                 </button>
               ) : (
-                <span className="size-4 shrink-0" />
+                <span className="w-3.5 shrink-0" />
               )}
-              <span className={`mr-1.5 ml-0.5 ${isSelected ? "text-accent" : "text-faint"} ${row.hidden ? "opacity-40" : ""}`}>
-                <NodeIcon node={node} />
+              <span className={`flex shrink-0 ${row.hidden ? "opacity-50" : ""}`}>
+                <NodeThumb node={node} width={20} height={18} />
               </span>
               {renaming === node.id ? (
                 <TextField
                   label="Name"
                   value={node.name}
                   autoFocus
-                  className="h-5 min-w-0 flex-1 rounded-sm bg-bg px-1 ring-1 ring-accent/60"
+                  className="h-6 min-w-0 flex-1 rounded-md bg-bg px-1.5 text-ink ring-1 ring-accent"
                   onCommit={(name) => editor.rename(node.id, name)}
                   onDone={() => {
                     setRenaming(null);
@@ -309,13 +314,13 @@ export function SceneTree() {
                   }}
                 />
               ) : (
-                <span className={`min-w-0 flex-1 truncate ${row.hidden ? "text-faint" : ""}`}>{node.name}</span>
+                <span className={`min-w-0 flex-1 truncate ${row.hidden ? "opacity-50" : ""}`}>{node.name}</span>
               )}
               <button
                 type="button"
                 tabIndex={-1}
                 aria-label={node.visible ? "Hide" : "Show"}
-                className={`flex size-5 shrink-0 items-center justify-center rounded text-faint hover:text-text ${node.visible ? "opacity-0 group-hover:opacity-100" : ""}`}
+                className={`flex size-6 shrink-0 items-center justify-center rounded-md text-dim hover:text-ink ${node.visible ? "opacity-0 group-hover:opacity-100" : ""}`}
                 onClick={(event) => {
                   event.stopPropagation();
                   editor.setVisible(isSelected ? selection : [node.id], !node.visible);
@@ -326,15 +331,15 @@ export function SceneTree() {
               </button>
               {(mark === "before" || mark === "after") && (
                 <span
-                  className={`pointer-events-none absolute right-1 h-0.5 rounded bg-accent ${mark === "before" ? "-top-px" : "-bottom-px"}`}
-                  style={{ left: 8 + (depth + (mark === "after" && row.open ? 1 : 0)) * INDENT }}
+                  className={`pointer-events-none absolute right-1 z-10 h-0.5 rounded bg-accent ${mark === "before" ? "-top-px" : "-bottom-px"}`}
+                  style={{ left: 6 + (mark === "after" && row.open ? INDENT : 0) }}
                 />
               )}
             </div>
           );
         })}
         {drop?.row === null && <div className="pointer-events-none mx-2 h-0.5 rounded bg-accent" />}
-        {rows.length === 0 && <p className="px-3 py-2 text-faint">Nothing here yet. Add something from the toolbar.</p>}
+        {rows.length === 0 && <p className="px-2 py-1 text-dim">Nothing here yet. Add something from the shelf under the view.</p>}
       </div>
       {menu && <Menu at={menu} entries={menuEntries()} onClose={() => setMenu(null)} />}
     </div>

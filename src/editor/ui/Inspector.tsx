@@ -3,12 +3,18 @@
 
 import { DEFAULT_MATERIAL, findNode, type Light, type Material, type SceneNode, type Transform, type Vec3 } from "../../engine/scene/doc";
 import { useEditor, useEditorState } from "../hooks";
+import { FINISH_ORDER, finishOf, FINISHES, SWATCHES } from "../palette";
 import type { Editor } from "../store";
-import { ColorField, NumberField, ScrubLabel, SelectField, Switch, TextField } from "./fields";
-import { EyeIcon, EyeOffIcon } from "./icons";
+import { WORDS } from "../words";
+import { IconButton, SEGMENT, SEGMENT_BASE, SEGMENTS } from "./buttons";
+import { ColorField, LABEL, NAME_FIELD, NumberField, ScrubLabel, SelectField, Slider, Switch, TextField } from "./fields";
+import { EyeIcon, EyeOffIcon, TrashIcon } from "./icons";
 import { DELETE, MOD, SHIFT } from "./keys";
-import { NodeIcon, SHAPES } from "./nodes";
+import { NodeThumb, SHAPES } from "./nodes";
 import { Row, Section } from "./panels";
+
+const PANEL = "flex flex-col gap-3.5 px-3.5 pt-3 pb-3.5";
+const TITLE = "font-display text-[15px]/[1.2] font-bold";
 
 export function Inspector() {
   const scene = useEditorState((state) => state.scene);
@@ -18,9 +24,9 @@ export function Inspector() {
   if (node) return <NodeInspector key={node.id} node={node} />;
   if (selection.length > 1) {
     return (
-      <div className="px-3 py-3">
-        <p>{selection.length} objects selected</p>
-        <p className="mt-1 text-faint">Move, rotate and scale them together in the viewport.</p>
+      <div className="flex flex-col gap-1.5 px-3.5 py-4">
+        <p className={TITLE}>{selection.length} objects selected</p>
+        <p className="text-[13.5px] text-dim">Move, rotate and scale them together in the view.</p>
       </div>
     );
   }
@@ -37,81 +43,93 @@ function NodeInspector({ node }: { node: SceneNode }) {
   const assets = useEditorState((state) => state.scene.assets);
   const { mesh, light } = node;
   const material = node.material ?? DEFAULT_MATERIAL;
+  const finish = finishOf(material);
   const setMaterial = (part: Partial<Material>) => editor.updateNode(node.id, { material: { ...material, ...part } }, `Change material of ${node.name}`);
   const setLight = (part: Partial<Light>) => light && editor.updateNode(node.id, { light: { ...light, ...part } }, `Change light of ${node.name}`);
+  const { properties } = WORDS;
 
   return (
-    <div>
-      <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-        <span className="text-accent">
-          <NodeIcon node={node} />
-        </span>
-        <TextField
-          label="Name"
-          value={node.name}
-          onCommit={(name) => editor.rename(node.id, name)}
-          className="h-6 min-w-0 flex-1 rounded bg-raised px-2 font-medium ring-1 ring-transparent hover:bg-hover focus:bg-raised focus:ring-accent/60"
-        />
-        <button
-          type="button"
-          aria-label={node.visible ? "Hide" : "Show"}
-          aria-pressed={!node.visible}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-dim hover:bg-hover hover:text-text"
-          onClick={() => editor.setVisible([node.id], !node.visible)}
-        >
+    <div className={PANEL}>
+      <div className="flex items-center gap-1.5">
+        <NodeThumb node={node} width={28} height={26} />
+        <TextField label="Name" value={node.name} onCommit={(name) => editor.rename(node.id, name)} className={`${NAME_FIELD} ${TITLE} flex-1 bg-inset`} />
+        <IconButton label={node.visible ? "Hide" : "Show"} active={!node.visible} align="end" onClick={() => editor.setVisible([node.id], !node.visible)}>
           {node.visible ? <EyeIcon /> : <EyeOffIcon />}
-        </button>
+        </IconButton>
+        <IconButton label="Delete" keys={DELETE} align="end" onClick={() => editor.deleteSelection()}>
+          <TrashIcon />
+        </IconButton>
       </div>
 
-      <Section title="Transform">
-        <VectorRow node={node} part="position" label="Position" step={0.1} verb="Move" />
-        <VectorRow node={node} part="rotation" label="Rotation" step={1} verb="Rotate" />
-        <VectorRow node={node} part="scale" label="Scale" step={0.05} verb="Scale" />
+      <Section title={properties.transform}>
+        <div className="grid grid-cols-[58px_repeat(3,minmax(0,1fr))] items-center gap-x-1.5 gap-y-[5px]">
+          <VectorRow node={node} part="position" label={properties.position} step={0.1} verb={WORDS.verbs.move} />
+          <VectorRow node={node} part="rotation" label={properties.rotation} step={1} verb={WORDS.verbs.rotate} />
+          <VectorRow node={node} part="scale" label={properties.scale} step={0.05} verb={WORDS.verbs.scale} />
+        </div>
       </Section>
 
       {mesh?.type === "primitive" && (
         <>
-          <Section title="Shape">
-            <Row label="Shape">
-              <SelectField label="Shape" value={mesh.shape} options={SHAPES} onChange={(shape) => editor.updateNode(node.id, { mesh: { type: "primitive", shape } }, `Change shape of ${node.name}`)} />
-            </Row>
+          <Section title={properties.shape}>
+            <SelectField label={properties.shape} value={mesh.shape} options={SHAPES} onChange={(shape) => editor.updateNode(node.id, { mesh: { type: "primitive", shape } }, `Change shape of ${node.name}`)} />
           </Section>
-          <Section title="Material">
-            <Row label="Color">
-              <ColorField label="Color" value={material.color} onChange={(color) => setMaterial({ color })} {...gesture(editor)} />
-            </Row>
-            <ScalarRow label="Roughness" value={material.roughness} step={0.01} min={0} max={1} bar onChange={(roughness) => setMaterial({ roughness })} />
-            <ScalarRow label="Metalness" value={material.metalness} step={0.01} min={0} max={1} bar onChange={(metalness) => setMaterial({ metalness })} />
+          <Section title={properties.color}>
+            <div className="flex flex-wrap gap-1.5">
+              {SWATCHES.map((swatch) => (
+                <button
+                  key={swatch.color}
+                  type="button"
+                  title={swatch.name}
+                  aria-label={swatch.name}
+                  aria-pressed={material.color === swatch.color}
+                  onClick={() => setMaterial({ color: swatch.color })}
+                  style={{ background: swatch.color }}
+                  className="size-[22px] rounded-full border border-edge aria-pressed:shadow-[0_0_0_2px_var(--color-panel),0_0_0_4px_var(--color-ink)]"
+                />
+              ))}
+            </div>
+            <div className="flex">
+              <ColorField label={properties.color} value={material.color} onChange={(color) => setMaterial({ color })} {...gesture(editor)} />
+            </div>
+          </Section>
+          <Section title={properties.finish}>
+            <div className={`${SEGMENTS} grid grid-cols-4`}>
+              {FINISH_ORDER.map((name) => (
+                <button key={name} type="button" aria-pressed={finish === name} onClick={() => setMaterial(FINISHES[name])} className={`${SEGMENT_BASE} flex-col gap-[5px] px-0.5 pt-[7px] pb-1.5 text-[12px]/none`}>
+                  <span className="finish-dot" data-finish={name} />
+                  {WORDS.finishes[name]}
+                </button>
+              ))}
+            </div>
+            <Slider label={properties.roughness} value={material.roughness} onChange={(roughness) => setMaterial({ roughness })} {...gesture(editor)} />
+            <Slider label={properties.metalness} value={material.metalness} onChange={(metalness) => setMaterial({ metalness })} {...gesture(editor)} />
           </Section>
         </>
       )}
 
       {mesh?.type === "model" && (
-        <Section title="Model">
+        <Section title={WORDS.model}>
           <Row label="File">
-            <span className="min-w-0 flex-1 truncate">{assets[mesh.asset]?.name ?? "Missing"}</span>
+            <span className="min-w-0 flex-1 truncate text-dim">{assets[mesh.asset]?.name ?? "Missing"}</span>
           </Row>
         </Section>
       )}
 
       {light && (
-        <Section title="Light">
-          <Row label="Type">
-            <SelectField
-              label="Light type"
-              value={light.type}
-              options={[
-                { value: "directional", label: "Directional" },
-                { value: "point", label: "Point" },
-              ]}
-              onChange={(type) => setLight({ type })}
-            />
-          </Row>
-          <Row label="Color">
+        <Section title={properties.light}>
+          <div role="group" aria-label={properties.kind} className={`${SEGMENTS} grid grid-cols-2`}>
+            {(["directional", "point"] as const).map((type) => (
+              <button key={type} type="button" aria-pressed={light.type === type} onClick={() => setLight({ type })} className={`${SEGMENT} px-[9px] py-1.5`}>
+                {WORDS.lights[type]}
+              </button>
+            ))}
+          </div>
+          <Row label={properties.color}>
             <ColorField label="Light color" value={light.color} onChange={(color) => setLight({ color })} {...gesture(editor)} />
           </Row>
-          <ScalarRow label="Intensity" value={light.intensity} step={0.1} min={0} onChange={(intensity) => setLight({ intensity })} />
-          <Row label="Shadows">
+          <ScalarRow label={properties.intensity} value={light.intensity} step={0.1} min={0} onChange={(intensity) => setLight({ intensity })} />
+          <Row label={properties.shadows}>
             <Switch label="Cast shadows" on={light.castShadow} onChange={(castShadow) => setLight({ castShadow })} />
           </Row>
         </Section>
@@ -126,70 +144,63 @@ const AXES = [
   { name: "Z", color: "text-axis-z" },
 ] as const;
 
-/** One of position, rotation and scale: three numbers side by side. */
+/** One of position, rotation and scale: a label and three numbers, as four cells of the grid around it. */
 function VectorRow({ node, part, label, step, verb }: { node: SceneNode; part: keyof Transform; label: string; step: number; verb: string }) {
   const editor = useEditor();
   const vector = node.transform[part];
   return (
-    <Row label={label}>
-      <div className="flex min-w-0 flex-1 gap-1">
-        {AXES.map((axis, index) => (
-          <NumberField
-            key={axis.name}
-            label={`${label} ${axis.name}`}
-            prefix={axis.name}
-            prefixClass={axis.color}
-            value={vector[index]!}
-            step={step}
-            onChange={(value) => {
-              const next = [...vector] as [number, number, number];
-              next[index] = value;
-              editor.updateNode(node.id, { transform: { [part]: next as Vec3 } }, `${verb} ${node.name}`);
-            }}
-            {...gesture(editor)}
-          />
-        ))}
-      </div>
-    </Row>
+    <>
+      <span className={LABEL}>{label}</span>
+      {AXES.map((axis, index) => (
+        <NumberField
+          key={axis.name}
+          label={`${label} ${axis.name}`}
+          prefix={axis.name}
+          prefixClass={axis.color}
+          value={vector[index]!}
+          step={step}
+          onChange={(value) => {
+            const next = [...vector] as [number, number, number];
+            next[index] = value;
+            editor.updateNode(node.id, { transform: { [part]: next as Vec3 } }, `${verb} ${node.name}`);
+          }}
+          {...gesture(editor)}
+        />
+      ))}
+    </>
   );
 }
 
 /** A single number. Its label can be dragged sideways to change it. */
-function ScalarRow({ label, bar, ...options }: { label: string; value: number; step: number; min?: number; max?: number; bar?: boolean; onChange: (value: number) => void }) {
+function ScalarRow({ label, ...options }: { label: string; value: number; step: number; min?: number; max?: number; onChange: (value: number) => void }) {
   const editor = useEditor();
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5">
       <ScrubLabel {...options} {...gesture(editor)}>
         {label}
       </ScrubLabel>
-      <NumberField label={label} bar={bar} {...options} {...gesture(editor)} />
+      <NumberField label={label} {...options} {...gesture(editor)} />
     </div>
   );
 }
 
+/** What the panel shows while nothing is selected: the settings of the scene as a whole. */
 function SceneInspector() {
   const editor = useEditor();
-  const name = useEditorState((state) => state.scene.name);
   const environment = useEditorState((state) => state.scene.environment);
   const { ambient } = environment;
+  const { properties } = WORDS;
 
   return (
-    <div>
-      <Section title="Scene">
-        <Row label="Name">
-          <TextField
-            label="Scene name"
-            value={name}
-            onCommit={(value) => editor.renameScene(value)}
-            className="h-6 min-w-0 flex-1 rounded bg-raised px-2 ring-1 ring-transparent hover:bg-hover focus:bg-raised focus:ring-accent/60"
-          />
-        </Row>
-        <Row label="Background">
-          <ColorField label="Background" value={environment.background} onChange={(background) => editor.updateScene({ environment: { background } }, "Change background")} {...gesture(editor)} />
-        </Row>
+    <div className={PANEL}>
+      <p className="text-[13.5px] text-dim">Nothing selected. Click an object to edit it.</p>
+      <Section title={properties.background}>
+        <div className="flex">
+          <ColorField label={properties.background} value={environment.background} onChange={(background) => editor.updateScene({ environment: { background } }, "Change background")} {...gesture(editor)} />
+        </div>
       </Section>
-      <Section title="Ambient light">
-        <Row label="Color">
+      <Section title={properties.ambient}>
+        <Row label={properties.color}>
           <ColorField
             label="Ambient color"
             value={ambient.color}
@@ -198,7 +209,7 @@ function SceneInspector() {
           />
         </Row>
         <ScalarRow
-          label="Intensity"
+          label={properties.intensity}
           value={ambient.intensity}
           step={0.05}
           min={0}
@@ -211,7 +222,7 @@ function SceneInspector() {
 }
 
 const SHORTCUTS: readonly (readonly [string, string])[] = [
-  ["Orbit", "Drag"],
+  ["Look around", "Drag"],
   ["Pan", "Right-drag"],
   ["Zoom", "Scroll"],
   ["Select, move, rotate, scale", "Q W E R"],
@@ -223,16 +234,15 @@ const SHORTCUTS: readonly (readonly [string, string])[] = [
 
 function Shortcuts() {
   return (
-    <div className="px-3 pt-2.5 pb-3">
-      <h3 className="mb-2 text-[11px] font-medium tracking-wider text-faint uppercase">Shortcuts</h3>
-      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-dim">
+    <Section title="Shortcuts">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-[12.5px]/[1.3]">
         {SHORTCUTS.map(([what, keys]) => (
           <div key={what} className="contents">
             <dt>{what}</dt>
-            <dd className="text-right whitespace-pre text-faint">{keys}</dd>
+            <dd className="text-right font-mono text-[11.5px] whitespace-pre text-dim">{keys}</dd>
           </div>
         ))}
       </dl>
-    </div>
+    </Section>
   );
 }

@@ -1,13 +1,16 @@
-// The form controls of the inspector: text, numbers that can be dragged, colors, choices
-// and switches. Each shows a value from the scene and reports edits; none keeps the value
+// The form controls of the inspector: text, numbers that can be dragged, sliders, colors,
+// choices and switches. Each shows a value from the scene and reports edits; none keeps the value
 // itself, so undo, redo and the agent's edits show up in them at once.
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ChevronDown } from "./icons";
 
 /** The label at the start of a row in the inspector. */
-export const LABEL = "w-[68px] shrink-0 truncate text-dim";
-const FIELD = "flex h-6 min-w-0 flex-1 items-center rounded bg-raised ring-1 ring-transparent transition-shadow hover:bg-hover focus-within:bg-raised focus-within:ring-accent/60";
+export const LABEL = "w-[58px] shrink-0 truncate text-[12.5px]/none font-semibold";
+/** The box around a value that can be typed. */
+const FIELD = "flex min-w-0 flex-1 items-center rounded-[7px] border border-transparent bg-inset transition-colors hover:border-line focus-within:border-accent";
+/** A line of text that looks like a field only when pointed at or typed in: the names of the scene and of an object. */
+export const NAME_FIELD = "min-w-0 rounded-lg border border-transparent px-[9px] py-[7px] transition-colors hover:border-line focus:border-accent";
 
 /** A line of text. The edit is reported once, on Enter or when the field is left; Escape abandons it. */
 export function TextField({
@@ -127,9 +130,8 @@ export function NumberField({
   label,
   prefix,
   prefixClass = "text-dim",
-  bar = false,
   ...options
-}: NumberOptions & { label: string; prefix?: ReactNode; prefixClass?: string; /** Shade the field in proportion to the value between `min` and `max`. */ bar?: boolean }) {
+}: NumberOptions & { label: string; prefix?: ReactNode; prefixClass?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const abandoned = useRef(false);
   const stepping = useRef(false);
@@ -167,10 +169,9 @@ export function NumberField({
   };
 
   return (
-    <div className={`${FIELD} relative overflow-hidden`}>
-      {bar && <span className="pointer-events-none absolute inset-y-0 left-0 bg-text/10" style={{ width: `${portion(options) * 100}%` }} />}
+    <div className={FIELD}>
       {prefix !== undefined && (
-        <span {...scrub} className={`relative w-[18px] shrink-0 cursor-ew-resize touch-none text-center text-[11px] ${prefixClass}`}>
+        <span {...scrub} className={`w-[17px] shrink-0 cursor-ew-resize touch-none text-center font-mono text-[11px]/none ${prefixClass}`}>
           {prefix}
         </span>
       )}
@@ -180,7 +181,7 @@ export function NumberField({
         inputMode="decimal"
         spellCheck={false}
         autoComplete="off"
-        className={`relative w-full min-w-0 bg-transparent pr-1.5 tabular-nums ${prefix === undefined ? "pl-2" : ""}`}
+        className={`w-full min-w-0 bg-transparent py-1.5 pr-1 font-mono text-[12px]/none ${prefix === undefined ? "pl-2" : ""}`}
         value={draft ?? format(options.value)}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setDraft(event.target.value)}
@@ -207,12 +208,53 @@ export function ScrubLabel({ children, ...options }: NumberOptions & { children:
   );
 }
 
+/**
+ * A number between two ends, set by dragging. One drag is one undo step, however far it goes.
+ */
+export function Slider({ label, onBegin, onEnd, ...options }: NumberOptions & { label: string }) {
+  const { value, min = 0, max = 1, step = 0.05, onChange } = options;
+  const dragging = useRef(false);
+  const stop = () => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    onEnd?.();
+  };
+  return (
+    <label className="grid grid-cols-[74px_minmax(0,1fr)_32px] items-center gap-2 text-[12.5px]/none font-semibold">
+      {label}
+      <input
+        type="range"
+        className="slider"
+        // The browser's own "change" event, which React does not pass on, says the thumb was let go.
+        ref={(element) => {
+          element?.addEventListener("change", stop);
+          return () => element?.removeEventListener("change", stop);
+        }}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        style={{ "--portion": `${portion(options) * 100}%` } as CSSProperties}
+        onBlur={stop}
+        onChange={(event) => {
+          if (!dragging.current) {
+            dragging.current = true;
+            onBegin?.();
+          }
+          onChange(fit(Number(event.target.value), options));
+        }}
+      />
+      <output className="text-right font-mono text-[12px]/none font-medium">{value.toFixed(2)}</output>
+    </label>
+  );
+}
+
 /** Three decimal places at most, and no trailing zeros: 1.5, not 1.5000. */
 function format(value: number): string {
   return String(Math.round(value * 1000) / 1000);
 }
 
-/** A color: a swatch that opens the system's color picker, and its hex code to type or paste. */
+/** A color: a well that opens the system's color picker, and its hex code to type or paste. */
 export function ColorField({ value, label, onChange, onBegin, onEnd }: { value: string; label: string; onChange: (value: string) => void; onBegin?: () => void; onEnd?: () => void }) {
   // Dragging inside the color picker reports a change for every movement; together they are one undo step.
   const picking = useRef(false);
@@ -222,8 +264,8 @@ export function ColorField({ value, label, onChange, onBegin, onEnd }: { value: 
     onEnd?.();
   };
   return (
-    <div className={`${FIELD} gap-2 pl-1`}>
-      <span className="relative h-4 w-7 shrink-0 overflow-hidden rounded-[3px] ring-1 ring-white/15" style={{ background: value }}>
+    <div className={`${FIELD} gap-[7px] pl-[5px]`}>
+      <span className="relative h-[18px] w-[26px] shrink-0 overflow-hidden rounded border border-edge" style={{ background: value }}>
         <input
           type="color"
           aria-label={label}
@@ -248,7 +290,7 @@ export function ColorField({ value, label, onChange, onBegin, onEnd }: { value: 
       <TextField
         label={`${label} hex code`}
         value={value.toUpperCase()}
-        className="w-full min-w-0 bg-transparent pr-1.5 tabular-nums"
+        className="w-full min-w-0 bg-transparent py-1.5 pr-1 font-mono text-[12px]/none"
         onCommit={(text) => {
           const color = parseColor(text);
           if (color && color !== value.toLowerCase()) onChange(color);
@@ -273,7 +315,7 @@ export function SelectField<T extends string>({ value, label, options, onChange 
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className="h-6 w-full appearance-none rounded bg-raised pr-6 pl-2 ring-1 ring-transparent hover:bg-hover focus-visible:ring-accent/60"
+        className="w-full appearance-none rounded-[7px] border border-transparent bg-inset py-[5px] pr-6 pl-2 text-[12.5px]/[16px] font-semibold transition-colors hover:border-line"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -281,8 +323,8 @@ export function SelectField<T extends string>({ value, label, options, onChange 
           </option>
         ))}
       </select>
-      <span className="pointer-events-none absolute top-1.5 right-1.5 text-dim">
-        <ChevronDown size={12} />
+      <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-dim">
+        <ChevronDown size={14} />
       </span>
     </div>
   );
@@ -296,9 +338,9 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
       aria-checked={on}
       aria-label={label}
       onClick={() => onChange(!on)}
-      className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-hover"}`}
+      className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-hover"}`}
     >
-      <span className={`absolute top-0.5 left-0.5 size-3 rounded-full bg-text transition-transform ${on ? "translate-x-3" : ""}`} />
+      <span className={`absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform ${on ? "translate-x-3.5 bg-on-accent" : "bg-ink"}`} />
     </button>
   );
 }

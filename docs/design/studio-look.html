@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;font:14px system-ui}[hidden]{display:none!important}img{max-width:100%}</style>
+<title>Octane Studio Look</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: a short brief, then the editor as one working frame (same bones as the first mockup), then notes in two columns. */
+:root {
+  --bg: #F1F2F4; --panel: #FFFFFF; --inset: #F0F1F4; --hover: #E5E7EC; --ink: #17181C; --dim: #5F636E; --line: #DCDFE5; --edge: rgba(23, 24, 28, .16);
+  --accent: #F26A0F; --accent-soft: #FFEADB; --accent-text: #B4480A; --on-accent: #1F0E02;
+  --sky-top: #D9E3F0; --sky-low: #F4F6FA; --chip: rgba(255, 255, 255, .9); --lift: 0 4px 14px rgba(23, 24, 28, .09);
+  --x: #E5484D; --y: #2FA36B; --z: #3D8BFD;
+  --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111215; --panel: #191B1F; --inset: #23252B; --hover: #2D3037; --ink: #EEEFF2; --dim: #9A9EAA; --line: #30333B; --edge: rgba(255, 255, 255, .2);
+    --accent: #FF8A3D; --accent-soft: #3D2A1E; --accent-text: #FFA467; --on-accent: #1F0E02;
+    --sky-top: #14161B; --sky-low: #272B35; --chip: rgba(25, 27, 31, .9); --lift: 0 4px 14px rgba(0, 0, 0, .35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111215; --panel: #191B1F; --inset: #23252B; --hover: #2D3037; --ink: #EEEFF2; --dim: #9A9EAA; --line: #30333B; --edge: rgba(255, 255, 255, .2);
+  --accent: #FF8A3D; --accent-soft: #3D2A1E; --accent-text: #FFA467; --on-accent: #1F0E02;
+  --sky-top: #14161B; --sky-low: #272B35; --chip: rgba(25, 27, 31, .9); --lift: 0 4px 14px rgba(0, 0, 0, .35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 500 15px/1.55 var(--ui); }
+.page { max-width: 1280px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 56px; display: flex; flex-direction: column; gap: 28px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button, input { font: inherit; color: inherit; }
+a { color: var(--accent-text); }
+
+.brief { display: flex; flex-direction: column; gap: 8px; }
+.eyebrow { font: 500 12px/1 var(--mono); color: var(--accent-text); margin: 0; }
+h1 { font: 700 clamp(28px, 4vw, 38px)/1.1 var(--display); letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+.lead { margin: 0; max-width: 68ch; font-size: 16px; color: var(--dim); }
+h2 { font: 700 19px/1.2 var(--display); margin: 0 0 10px; text-wrap: balance; }
+
+/* Controls: flat, thin lines. A pressed toggle inverts; the accent is kept for Play, the selection and slider fill. */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; font: 600 13px/1 var(--ui); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.btn:hover:not(:disabled) { background: var(--inset); }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.icon { padding: 7px; }
+.btn.go, .btn.go:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); padding-inline: 14px; font-weight: 700; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; }
+.seg button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 9px; border: 0; border-radius: 8px; background: none; font: 600 13px/1 var(--ui); color: var(--ink); cursor: pointer; }
+.seg button:hover { background: var(--inset); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+kbd { font: 500 10.5px/1 var(--mono); padding: 2px 4px; border: 1px solid currentColor; border-radius: 4px; opacity: .55; }
+.ic { flex: none; }
+
+.app { display: grid; grid-template-columns: 216px minmax(0, 1fr) 300px; grid-template-rows: auto 716px; grid-template-areas: "bar bar bar" "scene mid side"; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--lift); overflow: hidden; }
+.bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.logo { display: flex; align-items: center; gap: 7px; font: 700 19px/1 var(--display); letter-spacing: -.01em; margin-right: 4px; }
+.logo svg { color: var(--accent); }
+.text { font: 600 13.5px/1.2 var(--ui); color: var(--ink); background: var(--inset); border: 1px solid transparent; border-radius: 8px; padding: 7px 9px; min-width: 0; }
+.text:hover { border-color: var(--line); }
+.project { width: 180px; background: none; }
+.spacer { flex: 1; }
+
+.h { font: 700 12px/1 var(--ui); color: var(--dim); margin: 0; }
+.scene { grid-area: scene; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.scene > .h { padding: 14px 14px 8px; }
+.list { flex: 1; overflow: auto; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+.row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 8px; border: 0; border-radius: 8px; background: none; font: 600 13.5px/1.2 var(--ui); color: var(--ink); text-align: left; cursor: pointer; }
+.row:hover { background: var(--inset); }
+.row[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.row.child { margin-left: 16px; }
+.row.locked { cursor: default; color: var(--dim); }
+.row.locked:hover { background: none; }
+.row .nm { min-width: 0; overflow-wrap: anywhere; }
+.row .end { margin-left: auto; color: var(--dim); display: flex; }
+.row.off .nm { opacity: .5; }
+.row.group .ic { transition: transform .12s; color: var(--dim); }
+.row.group[aria-expanded="true"] .ic { transform: rotate(90deg); }
+.assets { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.dropzone { border: 1px dashed var(--edge); border-radius: 10px; padding: 12px 10px; color: var(--dim); font-size: 12.5px; line-height: 1.4; text-align: center; }
+.dropzone code { font: 500 11.5px/1 var(--mono); }
+
+.mid { grid-area: mid; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.stage { position: relative; flex: 1; min-height: 0; background: linear-gradient(var(--sky-top), var(--sky-low)); overflow: hidden; }
+.stage > svg { position: absolute; left: 8px; top: 50px; width: calc(100% - 16px); height: calc(100% - 98px); touch-action: none; }
+.thing { cursor: grab; }
+.halo { fill: none; stroke: var(--panel); stroke-width: 7; stroke-linejoin: round; }
+.outline { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+.ax { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.ax.x { stroke: var(--x); fill: var(--x); } .ax.y { stroke: var(--y); fill: var(--y); } .ax.z { stroke: var(--z); fill: var(--z); }
+.ax.ring { fill: none; stroke-width: 4; }
+.knob { fill: var(--panel); stroke: var(--ink); stroke-width: 2; pointer-events: none; }
+.pole { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 3 5; stroke-linecap: round; opacity: .45; }
+.tools { position: absolute; left: 12px; top: 10px; max-width: calc(100% - 24px); box-shadow: var(--lift); }
+.stagefoot { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.stagefoot > * { pointer-events: auto; }
+.hint { display: flex; align-items: center; gap: 7px; min-width: 0; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font: 600 12.5px/1.25 var(--ui); color: var(--dim); }
+.viewopts { display: flex; align-items: center; gap: 6px; }
+.viewopts .seg button { padding: 5px 9px; font-size: 12.5px; }
+.snap { font-size: 12.5px; padding: 8px 10px; border-radius: 11px; }
+.snap b { font: 500 11.5px/1 var(--mono); }
+
+.shelf { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 6px; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 68px; min-height: 62px; padding: 8px 2px 7px; border: 1px solid transparent; border-radius: 10px; background: var(--inset); font: 600 12px/1 var(--ui); color: var(--ink); cursor: pointer; }
+.tile:hover { border-color: var(--edge); background: var(--hover); }
+.tile:active { transform: translateY(1px); }
+.tile.ghost { width: auto; padding-inline: 12px; background: none; border: 1px dashed var(--edge); color: var(--dim); cursor: default; font-weight: 500; line-height: 1.3; text-align: center; }
+.tile.ghost:hover { background: none; }
+.tile.ghost:active { transform: none; }
+
+.side { grid-area: side; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.inspect { flex: 0 1 auto; overflow: auto; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
+.who { display: flex; align-items: center; gap: 6px; }
+.who .text { flex: 1; font: 700 15px/1.2 var(--display); }
+.field { display: flex; flex-direction: column; gap: 7px; }
+.xyz { display: grid; grid-template-columns: 58px repeat(3, minmax(0, 1fr)); align-items: center; gap: 5px 6px; font: 600 12.5px/1 var(--ui); }
+.num { display: flex; align-items: center; min-width: 0; background: var(--inset); border: 1px solid transparent; border-radius: 7px; }
+.num:hover { border-color: var(--line); }
+.num:focus-within { border-color: var(--accent); }
+.num span { flex: none; width: 17px; text-align: center; font: 500 11px/1 var(--mono); }
+.num.x span { color: var(--x); } .num.y span { color: var(--y); } .num.z span { color: var(--z); }
+.num input { width: 100%; min-width: 0; padding: 6px 4px 6px 0; border: 0; background: none; font: 500 12px/1 var(--mono); outline: none; appearance: textfield; -moz-appearance: textfield; }
+.num input::-webkit-inner-spin-button, .num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.sw { position: relative; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--edge); background: var(--c); cursor: pointer; overflow: hidden; }
+.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
+.hexrow { display: flex; align-items: center; gap: 6px; }
+.hexrow .num { flex: 1; padding-left: 5px; gap: 7px; }
+.well { position: relative; flex: none; width: 26px; height: 18px; border-radius: 4px; border: 1px solid var(--edge); overflow: hidden; }
+.well input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.finish { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.finish button { flex-direction: column; gap: 5px; padding: 7px 2px 6px; font-size: 12px; }
+.dot { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
+.dot.satin { background: radial-gradient(circle at 35% 30%, #FFC59A, var(--accent) 72%); }
+.dot.glossy { background: radial-gradient(circle at 35% 30%, #FFFFFF 0 13%, #FFC59A 16%, var(--accent) 72%); }
+.dot.metal { background: linear-gradient(135deg, #F2F4F8, #8C93A8 55%, #C9CEDA); }
+.slide { display: grid; grid-template-columns: 74px minmax(0, 1fr) 32px; align-items: center; gap: 8px; font: 600 12.5px/1 var(--ui); }
+.slide output { text-align: right; font: 500 12px/1 var(--mono); }
+.slide input { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: none; cursor: pointer; }
+.slide input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p, 50%), var(--line) var(--p, 50%)); }
+.slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--ink); border: 2px solid var(--panel); }
+.slide input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+.slide input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+.slide input::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); border: 2px solid var(--panel); }
+.nothing { color: var(--dim); margin: 0; font-size: 13.5px; }
+
+.agent { flex: 1 0 auto; min-height: 250px; border-top: 1px solid var(--line); padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.agent .h { display: flex; align-items: center; gap: 6px; }
+.agent .h .ic { color: var(--accent); }
+.thread { flex: 1 1 0; min-height: 96px; overflow: auto; display: flex; flex-direction: column; gap: 9px; font-size: 13.5px; line-height: 1.45; }
+.msg { max-width: 100%; overflow-wrap: anywhere; }
+.msg.me { align-self: flex-end; background: var(--inset); border-radius: 12px 12px 3px 12px; padding: 6px 10px; }
+.steps { display: flex; align-items: center; gap: 5px; margin-top: 5px; font: 500 11px/1.3 var(--mono); color: var(--dim); }
+.steps .ic { color: var(--y); }
+.ideas { display: flex; flex-wrap: wrap; gap: 5px; }
+.idea { font: 600 12px/1 var(--ui); padding: 6px 9px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--dim); cursor: pointer; }
+.idea:hover { color: var(--ink); border-color: var(--edge); }
+.ask { display: flex; gap: 6px; }
+.ask .text { flex: 1; padding: 9px 10px; border-color: var(--line); background: var(--panel); }
+
+.notes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 44px; }
+.notes > div { min-width: 0; display: flex; flex-direction: column; gap: 26px; }
+.words { width: 100%; border-collapse: collapse; font-size: 14px; }
+.words th { text-align: left; font: 700 12px/1.2 var(--ui); color: var(--dim); padding: 0 12px 8px 0; }
+.words td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); color: var(--dim); }
+.words td:last-child { font-weight: 700; color: var(--ink); }
+.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; max-width: 64ch; }
+.plain b { font-weight: 700; }
+.verdict { margin: 0 0 10px; max-width: 64ch; font-weight: 700; }
+
+@media (max-width: 1040px) {
+  .app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "bar bar" "mid mid" "scene side"; }
+  .stage { flex: none; height: 540px; }
+  .mid { border-bottom: 1px solid var(--line); }
+  .list { max-height: 330px; }
+  .thread { flex: none; max-height: 180px; }
+  .agent { min-height: 0; }
+}
+@media (max-width: 680px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "mid" "side" "scene"; }
+  .scene { border-right: 0; border-top: 1px solid var(--line); }
+  .side { border-left: 0; }
+  .stage { height: 440px; }
+  .stage > svg { height: calc(100% - 136px); }
+  .tools { right: 12px; }
+  .tools button { flex: 1; min-width: 0; padding-inline: 4px; }
+  .tools kbd, .logo span { display: none; }
+  .project { flex: 1; width: auto; }
+  .spacer { display: none; }
+  .notes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .row.group .ic { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="brief">
+    <p class="eyebrow">octane / look and feel / mockup 2</p>
+    <h1>The same editor, for teens and up</h1>
+    <p class="lead">A second take, next to the <a href="https://claude.ai/artifact/9SZnu7mz8rLgMYjA8VVmwk">first mockup</a>. The layout is the same. The words are the real ones you would find in any 3D tutorial, the numbers are on screen, and the skin is calmer. Nothing is hidden in a menu, so a ten-year-old can still find their way around. The frame works: add shapes, drag them, type numbers, press <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd>.</p>
+  </header>
+
+  <section class="app" aria-label="Mockup of the octane editor">
+    <div class="bar">
+      <span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.6 21 6.8v10.4l-9 5.2-9-5.2V6.8z"/></svg><span>octane</span></span>
+      <input class="text project" id="project" value="Low-poly island" aria-label="Project name" autocomplete="off" spellcheck="false">
+      <span class="spacer"></span>
+      <button class="btn icon" id="undo" type="button" data-icon="undo" aria-label="Undo" title="Undo (⌘Z)"></button>
+      <button class="btn icon" id="redo" type="button" data-icon="redo" aria-label="Redo" title="Redo (⇧⌘Z)"></button>
+      <button class="btn go" id="play" type="button" aria-pressed="false"><span id="playicon" style="display: flex"></span><span id="playlabel">Play</span></button>
+    </div>
+
+    <aside class="scene">
+      <h2 class="h">Scene</h2>
+      <div class="list" id="list"></div>
+      <div class="assets">
+        <h2 class="h">Assets</h2>
+        <div class="dropzone">Drop a <code>.glb</code> or <code>.gltf</code> model here</div>
+      </div>
+    </aside>
+
+    <div class="mid">
+      <div class="stage" id="stage">
+        <svg id="view" viewBox="0 0 720 440" role="img" aria-label="A small island with a house, a tree, a blue crate and a yellow ball"><g id="ground"></g><g id="things"></g></svg>
+        <div class="seg tools" role="group" aria-label="Tools">
+          <button type="button" data-tool="select" data-icon="select" data-size="16">Select <kbd>Q</kbd></button>
+          <button type="button" data-tool="move" data-icon="move" data-size="16">Move <kbd>W</kbd></button>
+          <button type="button" data-tool="rotate" data-icon="rotate" data-size="16">Rotate <kbd>E</kbd></button>
+          <button type="button" data-tool="scale" data-icon="scale" data-size="16">Scale <kbd>R</kbd></button>
+        </div>
+        <div class="stagefoot">
+          <span class="hint" data-icon="mouse" data-size="15"><span id="hint"></span></span>
+          <span class="viewopts">
+            <span class="seg" role="group" aria-label="Handle direction" id="space">
+              <button type="button" data-space="world" title="Handles follow the world">World</button>
+              <button type="button" data-space="local" title="Handles follow the object">Local</button>
+            </span>
+            <button class="btn snap" id="snap" type="button" data-icon="grid" data-size="15" aria-pressed="true">Snap <b id="snapstep"></b></button>
+          </span>
+        </div>
+      </div>
+      <div class="shelf">
+        <h2 class="h">Add</h2>
+        <div class="tiles" id="tiles"></div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="inspect">
+        <p class="nothing" id="nothing" hidden>Nothing selected. Click an object to edit it.</p>
+        <div id="picked" style="display: contents">
+          <div class="who">
+            <span id="whoicon" style="display: flex"></span>
+            <input class="text" id="name" aria-label="Name" autocomplete="off" spellcheck="false">
+            <button class="btn icon" id="hide" type="button" aria-label="Hide" title="Hide"></button>
+            <button class="btn icon" id="del" type="button" data-icon="trash" data-size="16" aria-label="Delete" title="Delete (⌫)"></button>
+          </div>
+          <div class="field">
+            <h3 class="h">Transform</h3>
+            <div class="xyz">
+              <span>Position</span>
+              <label class="num x"><span>X</span><input id="px" type="number" step="0.5" aria-label="Position X"></label>
+              <label class="num y"><span>Y</span><input id="py" type="number" step="0.5" aria-label="Position Y"></label>
+              <label class="num z"><span>Z</span><input id="pz" type="number" step="0.5" aria-label="Position Z"></label>
+              <span>Rotation</span>
+              <label class="num x"><span>X</span><input id="rx" type="number" step="15" aria-label="Rotation X"></label>
+              <label class="num y"><span>Y</span><input id="ry" type="number" step="15" aria-label="Rotation Y"></label>
+              <label class="num z"><span>Z</span><input id="rz" type="number" step="15" aria-label="Rotation Z"></label>
+              <span>Scale</span>
+              <label class="num x"><span>X</span><input id="sx" type="number" step="0.1" aria-label="Scale X"></label>
+              <label class="num y"><span>Y</span><input id="sy" type="number" step="0.1" aria-label="Scale Y"></label>
+              <label class="num z"><span>Z</span><input id="sz" type="number" step="0.1" aria-label="Scale Z"></label>
+            </div>
+          </div>
+          <div class="field">
+            <h3 class="h">Color</h3>
+            <div class="swatches" id="swatches"></div>
+            <div class="hexrow">
+              <label class="num"><span class="well" id="well"><input type="color" id="custom" aria-label="Pick any color"></span><input id="hex" type="text" aria-label="Hex code" autocomplete="off" spellcheck="false"></label>
+            </div>
+          </div>
+          <div class="field" id="finishfield">
+            <h3 class="h">Finish</h3>
+            <div class="seg finish" id="finish">
+              <button type="button" data-finish="matte"><span class="dot"></span>Matte</button>
+              <button type="button" data-finish="satin"><span class="dot satin"></span>Satin</button>
+              <button type="button" data-finish="glossy"><span class="dot glossy"></span>Glossy</button>
+              <button type="button" data-finish="metal"><span class="dot metal"></span>Metal</button>
+            </div>
+            <label class="slide">Roughness <input type="range" id="rough" min="0" max="1" step="0.05"><output id="roughout"></output></label>
+            <label class="slide">Metallic <input type="range" id="metal" min="0" max="1" step="0.05"><output id="metalout"></output></label>
+          </div>
+        </div>
+      </div>
+      <div class="agent">
+        <h2 class="h" data-icon="spark" data-size="15">Agent</h2>
+        <div class="thread" id="thread">
+          <div class="msg me">Add a pine tree next to the house</div>
+          <div class="msg">Added a Tree group with a trunk and leaves, a little to the right of the house.<span class="steps" data-icon="check" data-size="13">2 objects added · 2 views checked</span></div>
+        </div>
+        <div class="ideas">
+          <button class="idea" type="button">Add a pond</button>
+          <button class="idea" type="button">Scatter some rocks</button>
+          <button class="idea" type="button">Make it sunset</button>
+        </div>
+        <form class="ask" id="ask">
+          <input class="text" id="idea" placeholder="Describe a change" aria-label="Message the agent" autocomplete="off">
+          <button class="btn icon" type="submit" data-icon="send" data-size="16" aria-label="Send"></button>
+        </form>
+      </div>
+    </aside>
+  </section>
+
+  <section class="notes">
+    <div>
+      <div>
+        <h2>One look or two?</h2>
+        <p class="verdict">One app and one layout. Make this look the default, and keep the kid version as a setting to add later. Not two builds.</p>
+        <ul class="plain">
+          <li><b>Two builds cost more than they look.</b> Each one needs its own testing, releases, screenshots and help. A kid who grows out of one has to move to the other.</li>
+          <li><b>Words and colors are cheap to switch</b> if every label comes from one word table and every color from one set of tokens. The agent reads the same table, so it says Rotate or Turn to match the screen.</li>
+          <li><b>Layout and features are expensive to switch.</b> This mockup keeps the first one's layout on purpose. Only words, skin and how much detail is open by default differ.</li>
+          <li><b>The 3D scene is not part of the theme.</b> Low-poly is the art style either way, and scripts, physics and saved projects are identical. A theme changes the backdrop behind the scene, nothing in it.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Your call</h2>
+        <ul class="plain">
+          <li>Is this the right age now, or should it move back towards the first mockup?</li>
+          <li>One look now with a simple mode later (my pick), or both from the start?</li>
+          <li>Dark or light by default? This page follows your system theme.</li>
+        </ul>
+      </div>
+    </div>
+    <div>
+      <div>
+        <h2>Words</h2>
+        <div style="overflow-x: auto">
+          <table class="words">
+            <thead><tr><th>Today</th><th>First mockup</th><th>This mockup</th></tr></thead>
+            <tbody>
+              <tr><td>Rotate</td><td>Turn</td><td>Rotate</td></tr>
+              <tr><td>Scale</td><td>Resize</td><td>Scale</td></tr>
+              <tr><td>Sphere, Torus, Plane</td><td>Ball, Donut, Floor</td><td>Sphere, Torus, Plane</td></tr>
+              <tr><td>Directional light</td><td>Sun</td><td>Sun</td></tr>
+              <tr><td>Point light</td><td>Lamp</td><td>Light</td></tr>
+              <tr><td>Empty</td><td>Group</td><td>Group</td></tr>
+              <tr><td>Roughness, Metalness</td><td>Four surface buttons</td><td>Four presets and both sliders</td></tr>
+              <tr><td>Hex code</td><td>Color dots</td><td>Color dots and hex</td></tr>
+              <tr><td>Transform numbers</td><td>Behind a click</td><td>Always shown</td></tr>
+              <tr><td>Scene</td><td>In your world</td><td>Scene</td></tr>
+              <tr><td>(not built yet)</td><td>Helper</td><td>Agent</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h2>Kept from the first mockup</h2>
+        <ul class="plain">
+          <li>The shape shelf with a picture of each shape, and tools with their names on them.</li>
+          <li>Dragging an object straight across the ground, color dots, one hint line that changes with the tool, and Sun and Ground locked at the start.</li>
+          <li>Play and Agent are placeholders here too. Play is roadmap step 5 and the agent is step 3.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (selector) => document.querySelector(selector);
+  const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+  const round = (value, step) => Math.round(value / step) * step;
+  const tidy = (value) => Math.round(value * 100) / 100;
+
+  // ---- Icons ---------------------------------------------------------------
+  const ICONS = {
+    select: '<path d="M5 3l14 7-6 2-2 6z"/>',
+    move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+    rotate: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/>',
+    scale: '<path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7"/>',
+    undo: '<path d="M8 5L3 10l5 5M3 10h11a6 6 0 0 1 0 12h-3"/>',
+    redo: '<path d="M16 5l5 5-5 5M21 10H10a6 6 0 0 0 0 12h3"/>',
+    play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>',
+    eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    lock: '<path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/>',
+    grid: '<path d="M4 4h16v16H4zM4 12h16M12 4v16"/>',
+    spark: '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" fill="currentColor"/>',
+    send: '<path d="M4 12l16-8-6 16-3-7z"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    mouse: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  };
+  const icon = (name, size = 18) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  document.querySelectorAll("[data-icon]").forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon, Number(el.dataset.size) || 18)));
+
+  // ---- Shapes, as unit meshes in a box from -0.5..0.5 wide and deep and 0..1 tall ----
+  const range = (n) => Array.from({ length: n }, (_, i) => i);
+  const ring = (n, r, y) => range(n).map((i) => { const a = Math.PI / n + (i * 2 * Math.PI) / n; return [r * Math.cos(a), y, r * Math.sin(a)]; });
+  const solid = (v, faces, inside) => ({ v, f: faces.map((idx) => ({ idx, inside })) });
+  const prism = (n, r) => solid([...ring(n, r, 0), ...ring(n, r, 1)], [range(n), range(n).map((i) => i + n), ...range(n).map((i) => [i, (i + 1) % n, ((i + 1) % n) + n, i + n])], [0, 0.5, 0]);
+  const pyramid = (n, r) => solid([...ring(n, r, 0), [0, 1, 0]], [range(n), ...range(n).map((i) => [i, (i + 1) % n, n])], [0, 0.3, 0]);
+  const sphere = () => {
+    const t = (1 + Math.sqrt(5)) / 2, k = 0.5 / Math.hypot(1, t);
+    const v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(([x, y, z]) => [x * k, y * k + 0.5, z * k]);
+    return solid(v, [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]], [0, 0.5, 0]);
+  };
+  const torus = () => {
+    const N = 12, M = 6, R = 0.34, r = 0.16, v = [], f = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = (i * 2 * Math.PI) / N, b = (j * 2 * Math.PI) / M, d = R + r * Math.cos(b); v.push([d * Math.cos(a), 0.5 + 0.5 * Math.sin(b), d * Math.sin(a)]); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const i2 = (i + 1) % N, j2 = (j + 1) % M, a = ((i + 0.5) * 2 * Math.PI) / N; f.push({ idx: [i * M + j, i2 * M + j, i2 * M + j2, i * M + j2], inside: [R * Math.cos(a), 0.5, R * Math.sin(a)] }); }
+    return { v, f };
+  };
+  const MESH = { box: prism(4, Math.SQRT1_2), plane: prism(4, Math.SQRT1_2), roof: pyramid(4, Math.SQRT1_2), cylinder: prism(8, 0.5), cone: pyramid(8, 0.5), sphere: sphere(), light: sphere(), torus: torus() };
+  const SHELF = [["box", "Box", "#3D8BFD", [1.5, 1.5, 1.5]], ["sphere", "Sphere", "#FFC531", [1.5, 1.5, 1.5]], ["cylinder", "Cylinder", "#8E63F2", [1.2, 1.8, 1.2]], ["cone", "Cone", "#1FB8B0", [1.5, 2, 1.5]], ["torus", "Torus", "#FF7AB8", [2, 0.7, 2]], ["plane", "Plane", "#9BD23C", [3, 0.2, 3]], ["light", "Light", "#FFE08A", [0.6, 0.6, 0.6]]];
+  const SWATCHES = ["#E5484D", "#FF8A3D", "#FFC531", "#9BD23C", "#2FA36B", "#1FB8B0", "#5CC8FF", "#3D8BFD", "#8E63F2", "#FF7AB8", "#8A5A3C", "#FFF1D6", "#9AA3B5", "#2B2F45"];
+  const FINISH = { matte: [0.9, 0], satin: [0.5, 0], glossy: [0.15, 0], metal: [0.3, 1] };
+
+  // ---- Drawing: a fixed three-quarter view, lit from the upper right ----------
+  const S = 30, OX = 360, OY = 212;
+  const P = ([x, y, z]) => [OX + (x - z) * 0.866 * S, OY + (x + z) * 0.5 * S - y * S];
+  const LIGHT = (() => { const l = [0.6, 1, -0.3], n = Math.hypot(...l); return l.map((c) => c / n); })();
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const points = (list) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+
+  /** Turns a point by angles in degrees: around X, then Z, then Y. */
+  function spin([x, y, z], rot) {
+    const [ax, ay, az] = rot.map((deg) => (deg * Math.PI) / 180);
+    [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
+    [x, y] = [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az)];
+    [x, z] = [x * Math.cos(ay) + z * Math.sin(ay), -x * Math.sin(ay) + z * Math.cos(ay)];
+    return [x, y, z];
+  }
+
+  /** The color of a face: a rough surface is lit evenly, a smooth one catches a highlight, metal greys and darkens. */
+  function tone(t, lit) {
+    let rgb = [1, 3, 5].map((i) => parseInt(t.color.slice(i, i + 2), 16)), k = 1 + 0.12 * lit;
+    if (t.shape !== "light") {
+      rgb = rgb.map((c, i) => c * (1 - 0.4 * t.metal) + [184, 192, 208][i] * 0.4 * t.metal);
+      k = 0.58 + 0.14 * t.rough - 0.13 * t.metal + (0.66 - 0.3 * t.rough + 0.06 * t.metal) * lit;
+    }
+    return `rgb(${rgb.map((c) => Math.round(k <= 1 ? c * k : c + (255 - c) * Math.min(1, (k - 1) * 1.6))).join(",")})`;
+  }
+
+  /** The corners of an object in the world, and its faces. It turns around its own middle. */
+  function placed(t) {
+    const mesh = MESH[t.shape], [w, h, d] = t.size;
+    const put = ([x, y, z]) => { const p = spin([x * w, (y - 0.5) * h, z * d], t.rot); return [t.at[0] + p[0], t.at[1] + (t.drop || 0) + h / 2 + p[1], t.at[2] + p[2]]; };
+    return { v: mesh.v.map(put), f: mesh.f.map((f) => ({ idx: f.idx, inside: put(f.inside) })) };
+  }
+
+  /** The faces of an object that point at the viewer, furthest first. */
+  function visible(t, project) {
+    const shape = placed(t), out = [];
+    for (const face of shape.f) {
+      const p = face.idx.map((i) => shape.v[i]), centre = p.reduce((sum, q) => sum.map((c, i) => c + q[i] / p.length), [0, 0, 0]);
+      let n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+      if (dot(n, sub(centre, face.inside)) < 0) n = n.map((c) => -c);
+      if (n[0] + n[1] + n[2] <= 1e-9) continue;
+      out.push({ depth: centre[0] + centre[1] + centre[2], pts: p.map(project), lit: Math.max(0, dot(n, LIGHT) / Math.hypot(...n)) });
+    }
+    return { faces: out.sort((a, b) => a.depth - b.depth), corners: shape.v };
+  }
+  const paint = (faces, t, stroke) => faces.map((f) => { const fill = tone(t, f.lit); return `<polygon points="${points(f.pts)}" fill="${fill}" stroke="${fill}" stroke-width="${stroke}" stroke-linejoin="round"/>`; }).join("");
+
+  function hull(list) {
+    const p = [...list].sort((a, b) => a[0] - b[0] || a[1] - b[1]), turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (source) => { const h = []; for (const q of source) { while (h.length > 1 && turn(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+    return [...half(p), ...half(p.reverse())];
+  }
+
+  function thumb(shape, color, width = 32, height = 28) {
+    const size = SHELF.find((s) => s[0] === shape)?.[3] ?? (shape === "roof" ? [1.6, 1, 1.6] : [1, 1, 1]);
+    const t = { shape, color, at: [0, 0, 0], rot: [0, 0, 0], size, rough: 0.5, metal: 0 };
+    const { faces } = visible(t, ([x, y, z]) => [(x - z) * 0.866, (x + z) * 0.5 - y]);
+    const all = faces.flatMap((f) => f.pts), xs = all.map((q) => q[0]), ys = all.map((q) => q[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, pad = Math.max(w, h) * 0.06;
+    return `<svg class="ic" width="${width}" height="${height}" viewBox="${x0 - pad} ${y0 - pad} ${w + pad * 2} ${h + pad * 2}" aria-hidden="true">${paint(faces, t, 0.02)}</svg>`;
+  }
+
+  function ground() {
+    const quad = (corners, fill) => `<polygon points="${points(corners.map(P))}" fill="${fill}" stroke="${fill}" stroke-width=".8" stroke-linejoin="round"/>`;
+    let out = `<defs><clipPath id="floor"><polygon points="${points([[-6, 0, -6], [6, 0, -6], [6, 0, 6], [-6, 0, 6]].map(P))}"/></clipPath></defs>`;
+    out += quad([[6, -0.15, -6], [6, -0.15, 6], [6, -0.75, 6], [6, -0.75, -6]], "#B98458") + quad([[-6, -0.15, 6], [6, -0.15, 6], [6, -0.75, 6], [-6, -0.75, 6]], "#966543");
+    out += quad([[6, 0, -6], [6, 0, 6], [6, -0.15, 6], [6, -0.15, -6]], "#58A84A") + quad([[-6, 0, 6], [6, 0, 6], [6, -0.15, 6], [-6, -0.15, 6]], "#4A9440");
+    for (let i = -6; i < 6; i++) for (let j = -6; j < 6; j++) out += quad([[i, 0, j], [i + 1, 0, j], [i + 1, 0, j + 1], [i, 0, j + 1]], (i + j) & 1 ? "#7FC96B" : "#75C061");
+    return out;
+  }
+
+  // ---- The scene ---------------------------------------------------------------
+  let things = [
+    { id: 1, name: "Walls", shape: "box", group: "House", at: [-2.5, 0, -2.5], rot: [0, 0, 0], size: [3, 2, 2.6], color: "#FFF1D6", rough: 0.9, metal: 0 },
+    { id: 2, name: "Roof", shape: "roof", group: "House", at: [-2.5, 2, -2.5], rot: [0, 0, 0], size: [3.5, 1.5, 3.1], color: "#E5484D", rough: 0.9, metal: 0 },
+    { id: 3, name: "Trunk", shape: "cylinder", group: "Tree", at: [3, 0, -3], rot: [0, 0, 0], size: [0.6, 1.2, 0.6], color: "#8A5A3C", rough: 0.9, metal: 0 },
+    { id: 4, name: "Leaves", shape: "cone", group: "Tree", at: [3, 1, -3], rot: [0, 0, 0], size: [2.2, 2.6, 2.2], color: "#2FA36B", rough: 0.9, metal: 0 },
+    { id: 5, name: "Crate", shape: "box", at: [1.5, 0, 1.5], rot: [0, 15, 0], size: [1.5, 1.5, 1.5], color: "#3D8BFD", rough: 0.5, metal: 0 },
+    { id: 6, name: "Ball", shape: "sphere", at: [-2.5, 0, 2.5], rot: [0, 0, 0], size: [1.4, 1.4, 1.4], color: "#FFC531", rough: 0.15, metal: 0 },
+  ];
+  let picked = 5, nextId = 7, tool = "move", space = "world", snap = true, playing = false, added = 0;
+  const closed = new Set(), undone = [], redone = [];
+  const SPOTS = [[4, 3.5], [-4.5, 0.5], [0.5, -4.5], [4.5, 0.5], [-0.5, 4.5], [-4.5, 4.5], [1, -1.5]];
+  const HINTS = { select: "Click to select. Drag to slide along the ground.", move: "Drag an object to slide it along the ground", rotate: "Drag left or right on an object to rotate it", scale: "Drag up or down on an object to scale it" };
+  const current = () => things.find((t) => t.id === picked);
+
+  const snapshot = () => JSON.stringify({ things: things.map(({ drop, ...rest }) => rest), picked, nextId });
+  function restore(text) { ({ things, picked, nextId } = JSON.parse(text)); render(); }
+  function remember(before) { undone.push(before); redone.length = 0; }
+  function act(change) { const before = snapshot(); change(); remember(before); render(); }
+
+  function gizmo(t) {
+    const centre = [t.at[0], t.at[1] + (t.drop || 0) + t.size[1] / 2, t.at[2]], from = P(centre), frame = space === "local" ? t.rot : [0, 0, 0];
+    if (tool === "rotate") {
+      const r = Math.max(t.size[0], t.size[2]) * 0.72 + 0.5, a = (t.rot[1] * Math.PI) / 180;
+      const circle = range(40).map((i) => P([centre[0] + r * Math.cos((i * Math.PI) / 20), centre[1], centre[2] + r * Math.sin((i * Math.PI) / 20)]));
+      const [kx, ky] = P([centre[0] + r * Math.cos(a), centre[1], centre[2] - r * Math.sin(a)]);
+      return `<polygon class="ax y ring" points="${points(circle)}"/><circle class="knob" cx="${kx}" cy="${ky}" r="6"/>`;
+    }
+    return [["z", [0, 0, 1]], ["x", [1, 0, 0]], ["y", [0, 1, 0]]].map(([name, axis]) => {
+      const dir = spin(axis, frame), to = P(centre.map((c, i) => c + dir[i] * 1.75)), len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, u = [(to[0] - from[0]) / len, (to[1] - from[1]) / len], n = [-u[1], u[0]];
+      const line = `<path class="ax ${name}" d="M${from[0]} ${from[1]}L${to[0]} ${to[1]}"/>`;
+      if (tool === "scale") return `${line}<rect class="knob" x="${to[0] - 6}" y="${to[1] - 6}" width="12" height="12" rx="3"/>`;
+      return `${line}<polygon class="ax ${name}" stroke-width="3" points="${points([[to[0] + u[0] * 10, to[1] + u[1] * 10], [to[0] - u[0] * 3 + n[0] * 6, to[1] - u[1] * 3 + n[1] * 6], [to[0] - u[0] * 3 - n[0] * 6, to[1] - u[1] * 3 - n[1] * 6]])}"/>`;
+    }).join("") + (tool === "scale" ? `<circle class="knob" cx="${from[0]}" cy="${from[1]}" r="5"/>` : "");
+  }
+
+  function renderScene() {
+    const shown = things.filter((t) => !t.hidden).sort((a, b) => a.at[0] + a.at[1] + a.at[2] - (b.at[0] + b.at[1] + b.at[2]));
+    let shadows = "", bodies = "", over = "";
+    for (const t of shown) {
+      const { faces, corners } = visible(t, P);
+      shadows += `<polygon points="${points(hull(corners.map(([x, y, z]) => P([x - 0.6 * Math.max(y, 0), 0, z + 0.3 * Math.max(y, 0)]))))}"/>`;
+      let extra = "";
+      if (t.shape === "light") { const [cx, cy] = P([t.at[0], t.at[1] + (t.drop || 0) + t.size[1] / 2, t.at[2]]), [gx, gy] = P([t.at[0], 0, t.at[2]]); extra = `<path class="pole" d="M${cx} ${cy}L${gx} ${gy}"/><circle cx="${cx}" cy="${cy}" r="${t.size[0] * S * 1.5}" fill="${t.color}" opacity=".3"/>`; }
+      bodies += `<g class="thing" data-thing="${t.id}">${extra}${paint(faces, t, 0.8)}</g>`;
+      if (t.id === picked && !playing) { const edge = points(hull(corners.map(P))); over = `<polygon class="halo" points="${edge}"/><polygon class="outline" points="${edge}"/>${tool === "select" ? "" : gizmo(t)}`; }
+    }
+    $("#things").innerHTML = `<g clip-path="url(#floor)" fill="#17181C" opacity=".17">${shadows}</g>${bodies}<g pointer-events="none">${over}</g>`;
+  }
+
+  function renderList() {
+    const row = (t, child) => `<button class="row${child ? " child" : ""}${t.hidden ? " off" : ""}" type="button" data-pick="${t.id}" aria-pressed="${t.id === picked}">${thumb(t.shape, t.color, 20, 18)}<span class="nm">${esc(t.name)}</span>${t.hidden ? `<span class="end">${icon("eyeoff", 14)}</span>` : ""}</button>`;
+    const locked = (name, glyph) => `<div class="row locked" title="Locked, so it can't be moved by accident">${icon(glyph, 17)}<span class="nm">${name}</span><span class="end">${icon("lock", 13)}</span></div>`;
+    let html = locked("Sun", "sun") + locked("Ground", "grid");
+    const seen = new Set();
+    for (const t of things) {
+      if (!t.group) { html += row(t, false); continue; }
+      if (seen.has(t.group)) continue;
+      seen.add(t.group);
+      const open = !closed.has(t.group);
+      html += `<button class="row group" type="button" data-group="${t.group}" aria-expanded="${open}">${icon("chev", 14)}<span class="nm">${t.group}</span></button>`;
+      if (open) html += things.filter((c) => c.group === t.group).map((c) => row(c, true)).join("");
+    }
+    $("#list").innerHTML = html;
+  }
+
+  const FIELDS = [["px", "at", 0], ["py", "at", 1], ["pz", "at", 2], ["rx", "rot", 0], ["ry", "rot", 1], ["rz", "rot", 2], ["sx", "size", 0], ["sy", "size", 1], ["sz", "size", 2]];
+  function show(el, value) { if (document.activeElement !== el && el.value !== String(value)) el.value = value; }
+  function renderInspector() {
+    const t = current();
+    $("#nothing").hidden = Boolean(t);
+    $("#picked").hidden = !t;
+    if (!t) return;
+    $("#whoicon").innerHTML = thumb(t.shape, t.color, 28, 26);
+    show($("#name"), t.name);
+    $("#hide").innerHTML = icon(t.hidden ? "eyeoff" : "eye", 16);
+    $("#hide").setAttribute("aria-label", t.hidden ? "Show" : "Hide");
+    $("#hide").setAttribute("aria-pressed", String(Boolean(t.hidden)));
+    for (const [id, key, i] of FIELDS) show($(`#${id}`), tidy(t[key][i]));
+    document.querySelectorAll("#swatches [data-color]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.color === t.color.toUpperCase())));
+    $("#well").style.background = t.color;
+    if (document.activeElement !== $("#custom")) $("#custom").value = t.color.toLowerCase();
+    show($("#hex"), t.color.toUpperCase());
+    $("#finishfield").hidden = t.shape === "light";
+    document.querySelectorAll("#finish [data-finish]").forEach((b) => { const [rough, metal] = FINISH[b.dataset.finish]; b.setAttribute("aria-pressed", String(t.rough === rough && t.metal === metal)); });
+    for (const id of ["rough", "metal"]) { const el = $(`#${id}`); el.value = t[id]; el.style.setProperty("--p", `${t[id] * 100}%`); $(`#${id}out`).textContent = t[id].toFixed(2); }
+  }
+
+  function render() {
+    renderScene(); renderList(); renderInspector();
+    $("#undo").disabled = undone.length === 0;
+    $("#redo").disabled = redone.length === 0;
+    document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === tool)));
+    document.querySelectorAll("[data-space]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.space === space)));
+    $("#snap").setAttribute("aria-pressed", String(snap));
+    $("#snapstep").textContent = tool === "rotate" ? "15°" : tool === "scale" ? "0.1" : "0.5";
+    $("#play").setAttribute("aria-pressed", String(playing));
+    $("#playicon").innerHTML = icon(playing ? "stop" : "play", 15);
+    $("#playlabel").textContent = playing ? "Stop" : "Play";
+    $("#hint").textContent = playing ? "Play mode. The game would be running here." : HINTS[tool];
+  }
+
+  // ---- Controls ----------------------------------------------------------------
+  $("#ground").innerHTML = ground();
+  $("#tiles").innerHTML = SHELF.map(([shape, label, color]) => `<button class="tile" type="button" data-add="${shape}" title="Add a ${label.toLowerCase()}">${thumb(shape, color)}${label}</button>`).join("") + '<div class="tile ghost">or drop<br>a model</div>';
+  $("#swatches").innerHTML = SWATCHES.map((c) => `<button class="sw" type="button" data-color="${c}" style="--c:${c}" aria-label="Color ${c}"></button>`).join("");
+
+  const bounce = (x) => { const n = 7.5625, d = 2.75; return x < 1 / d ? n * x * x : x < 2 / d ? n * (x -= 1.5 / d) * x + 0.75 : x < 2.5 / d ? n * (x -= 2.25 / d) * x + 0.9375 : n * (x -= 2.625 / d) * x + 0.984375; };
+  function dropIn(t) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const started = performance.now();
+    t.drop = 3;
+    const step = (now) => { const p = Math.min(1, (now - started) / 480); t.drop = 3 * (1 - bounce(p)); if (p === 1) delete t.drop; render(); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  $("#tiles").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-add]");
+    if (!button) return;
+    const [shape, label, color, size] = SHELF.find((s) => s[0] === button.dataset.add);
+    const spot = SPOTS[added % SPOTS.length], lap = Math.floor(added++ / SPOTS.length) * 0.5, count = things.filter((t) => t.shape === shape).length;
+    const t = { id: nextId, name: count ? `${label} ${count + 1}` : label, shape, at: [clamp(spot[0] - lap, -5.5, 5.5), shape === "light" ? 2 : 0, clamp(spot[1] - lap, -5.5, 5.5)], rot: [0, 0, 0], size: [...size], color, rough: 0.5, metal: 0 };
+    act(() => { things.push(t); picked = t.id; nextId++; });
+    dropIn(t);
+  });
+
+  $("#list").addEventListener("click", (event) => {
+    const group = event.target.closest("[data-group]"), row = event.target.closest("[data-pick]");
+    if (group) closed.has(group.dataset.group) ? closed.delete(group.dataset.group) : closed.add(group.dataset.group);
+    if (row) picked = Number(row.dataset.pick);
+    if (group || row) render();
+  });
+
+  document.querySelector(".tools").addEventListener("click", (event) => { const b = event.target.closest("[data-tool]"); if (b) { tool = b.dataset.tool; render(); } });
+  $("#space").addEventListener("click", (event) => { const b = event.target.closest("[data-space]"); if (b) { space = b.dataset.space; render(); } });
+  $("#snap").addEventListener("click", () => { snap = !snap; render(); });
+  $("#play").addEventListener("click", () => { playing = !playing; render(); });
+  $("#undo").addEventListener("click", () => { if (undone.length) { redone.push(snapshot()); restore(undone.pop()); } });
+  $("#redo").addEventListener("click", () => { if (redone.length) { undone.push(snapshot()); restore(redone.pop()); } });
+
+  $("#swatches").addEventListener("click", (event) => { const b = event.target.closest("[data-color]"), t = current(); if (b && t) act(() => (t.color = b.dataset.color)); });
+  $("#finish").addEventListener("click", (event) => { const b = event.target.closest("[data-finish]"), t = current(); if (b && t) act(() => { const [rough, metal] = FINISH[b.dataset.finish]; t.rough = rough; t.metal = metal; }); });
+  $("#hide").addEventListener("click", () => { const t = current(); if (t) act(() => (t.hidden = !t.hidden)); });
+  $("#del").addEventListener("click", () => { if (current()) act(() => { things = things.filter((t) => t.id !== picked); picked = null; }); });
+
+  // A slider, the color picker and typing each report many small changes. Together they are one undo step.
+  let editing = null;
+  function steady(el, change) {
+    el.addEventListener("input", () => { const t = current(); if (!t) return; if (editing === null) { editing = snapshot(); remember(editing); } change(t, el); render(); });
+    el.addEventListener("change", () => (editing = null));
+    el.addEventListener("blur", () => { editing = null; render(); });
+  }
+  for (const [id, key, i] of FIELDS) steady($(`#${id}`), (t, el) => {
+    const value = Number(el.value);
+    if (el.value === "" || !Number.isFinite(value)) return;
+    t[key][i] = key === "at" ? clamp(value, i === 1 ? 0 : -5.5, i === 1 ? 6 : 5.5) : key === "size" ? clamp(value, 0.2, 5) : value;
+  });
+  steady($("#rough"), (t, el) => (t.rough = Number(el.value)));
+  steady($("#metal"), (t, el) => (t.metal = Number(el.value)));
+  steady($("#custom"), (t, el) => (t.color = el.value.toUpperCase()));
+  steady($("#hex"), (t, el) => { const match = /^#?([0-9a-f]{6})$/i.exec(el.value.trim()); if (match) t.color = `#${match[1].toUpperCase()}`; });
+  steady($("#name"), (t, el) => (t.name = el.value));
+
+  // Dragging in the view: slide along the ground, rotate, or scale, depending on the tool.
+  const view = $("#view");
+  let drag = null;
+  const at = (event) => new DOMPoint(event.clientX, event.clientY).matrixTransform(view.getScreenCTM().inverse());
+  view.addEventListener("pointerdown", (event) => {
+    const hit = event.target.closest("[data-thing]");
+    picked = hit ? Number(hit.dataset.thing) : null;
+    const t = current();
+    if (t && !playing) {
+      const moving = t.group ? things.filter((m) => m.group === t.group) : [t];
+      drag = { from: at(event), before: snapshot(), moved: false, t, starts: moving.map((m) => [m, [...m.at]]), size: [...t.size], turn: t.rot[1] };
+      view.setPointerCapture(event.pointerId);
+    }
+    render();
+  });
+  view.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    const now = at(event), dx = now.x - drag.from.x, dy = now.y - drag.from.y, { t } = drag;
+    if (!drag.moved) { if (Math.hypot(dx, dy) < 3) return; drag.moved = true; remember(drag.before); }
+    if (tool === "rotate") t.rot[1] = round(drag.turn + dx * 1.2, snap ? 15 : 1);
+    else if (tool === "scale") { const k = clamp(1 - dy * 0.012, 0.15, 5); t.size = drag.size.map((s) => clamp(round(s * k, snap ? 0.1 : 0.01), 0.2, 5)); }
+    else {
+      const own = drag.starts.find(([m]) => m === t)[1], step = snap ? 0.5 : 0.05;
+      const mx = clamp(round(own[0] + (dx / (0.866 * S) + dy / (0.5 * S)) / 2, step), -5.5, 5.5) - own[0], mz = clamp(round(own[2] + (dy / (0.5 * S) - dx / (0.866 * S)) / 2, step), -5.5, 5.5) - own[2];
+      for (const [m, start] of drag.starts) { m.at[0] = start[0] + mx; m.at[2] = start[2] + mz; }
+    }
+    render();
+  });
+  const release = () => (drag = null);
+  view.addEventListener("pointerup", release);
+  view.addEventListener("pointercancel", release);
+
+  // The same shortcuts as the editor: Q W E R for tools, undo and redo, Delete.
+  document.addEventListener("keydown", (event) => {
+    if (event.target instanceof Element && event.target.closest("input")) return;
+    const key = event.key.toLowerCase();
+    if ((event.metaKey || event.ctrlKey) && key === "z") { event.preventDefault(); (event.shiftKey ? $("#redo") : $("#undo")).click(); return; }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const next = { q: "select", w: "move", e: "rotate", r: "scale" }[key];
+    if (next) { tool = next; render(); }
+    if (key === "delete" || key === "backspace") $("#del").click();
+  });
+
+  // The agent is not built yet. It answers with one fixed line.
+  const say = (text, mine) => { const b = document.createElement("div"); b.className = mine ? "msg me" : "msg"; b.textContent = text; $("#thread").append(b); $("#thread").scrollTop = 1e6; };
+  document.querySelector(".ideas").addEventListener("click", (event) => { if (event.target.closest(".idea")) { $("#idea").value = event.target.textContent; $("#idea").focus(); } });
+  $("#ask").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = $("#idea").value.trim();
+    if (!text) return;
+    say(text, true);
+    say("Nothing gets built in this mockup. In the editor I would make the change, then show what I did and how I checked it.");
+    $("#idea").value = "";
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

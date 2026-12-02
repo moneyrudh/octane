@@ -1,5 +1,9 @@
 // Where the app starts: open the saved project, start saving changes, and show the editor.
 
+// The typefaces ship with the app, so it makes no request to a font service and works offline.
+import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/jetbrains-mono";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

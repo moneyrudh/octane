@@ -1,5 +1,5 @@
-// The editor's layout: a toolbar on top, the scene tree and assets on the left, the 3D view
-// in the middle and the inspector on the right.
+// The editor's layout: a bar on top, the scene list and assets on the left, the 3D view in
+// the middle with the Add shelf under it, and the inspector on the right.
 
 import { useEffect } from "react";
 import { useEditor } from "./hooks";
@@ -7,8 +7,9 @@ import { Assets } from "./ui/Assets";
 import { carriesFiles } from "./ui/files";
 import { Inspector } from "./ui/Inspector";
 import { SceneTree } from "./ui/SceneTree";
+import { Shelf } from "./ui/Shelf";
 import { useShortcuts } from "./ui/shortcuts";
-import { Toolbar } from "./ui/Toolbar";
+import { TopBar } from "./ui/TopBar";
 import { ViewportPanel } from "./ui/ViewportPanel";
 
 export function App() {
@@ -36,16 +37,19 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <Toolbar />
+      <TopBar />
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel">
+        <aside className="flex w-[216px] shrink-0 flex-col border-r border-line bg-panel">
           <SceneTree />
           <Assets />
         </aside>
-        <main className="relative min-w-0 flex-1">
-          <ViewportPanel />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1">
+            <ViewportPanel />
+          </div>
+          <Shelf />
         </main>
-        <aside className="w-72 shrink-0 overflow-y-auto border-l border-line bg-panel">
+        <aside className="w-[300px] shrink-0 overflow-y-auto border-l border-line bg-panel">
           <Inspector />
         </aside>
       </div>
