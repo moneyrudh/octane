@@ -38,10 +38,19 @@ export interface ReasoningBlock {
 
 export type AssistantBlock = TextBlock | ToolCallBlock | ReasoningBlock;
 
+/** A picture for the model to look at, such as a screenshot a tool took. */
+export interface ImagePart {
+  mediaType: "image/png" | "image/jpeg";
+  /** The file's bytes in base64, with no `data:` prefix. */
+  data: string;
+}
+
 export interface ToolResult {
   toolCallId: string;
   content: string;
   isError: boolean;
+  /** Pictures that go with the text. Left out when there are none. */
+  images?: ImagePart[];
 }
 
 export type Message =

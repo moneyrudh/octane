@@ -103,6 +103,47 @@ describe("openai-compatible request", () => {
       { role: "tool", tool_call_id: "call_2", content: "Error: Division by zero." },
     ]);
   });
+
+  const withPictures: Message[] = [
+    { role: "user", text: "how does it look?" },
+    {
+      role: "assistant",
+      blocks: [
+        { type: "tool_call", id: "call_1", name: "look", input: {} },
+        { type: "tool_call", id: "call_2", name: "calculate", input: { expression: "1+1" } },
+      ],
+    },
+    {
+      role: "tool",
+      results: [
+        { toolCallId: "call_1", content: "1 view: front", isError: false, images: [{ mediaType: "image/jpeg", data: "AAAA" }] },
+        { toolCallId: "call_2", content: "2", isError: false },
+      ],
+    },
+  ];
+
+  it("sends the pictures of a tool result in a user message after all the results", () => {
+    const wire = buildBody(config, request({ messages: withPictures, system: "" }))["messages"] as unknown[];
+    expect(wire.slice(2)).toEqual([
+      { role: "tool", tool_call_id: "call_1", content: "1 view: front\n[The picture is in the next message.]" },
+      { role: "tool", tool_call_id: "call_2", content: "2" },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Pictures from the result of call call_1, in order:" },
+          { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves pictures out, and says so, for a model that cannot see", () => {
+    const wire = buildBody({ ...config, vision: false }, request({ messages: withPictures, system: "" }))["messages"] as unknown[];
+    expect(wire.slice(2)).toEqual([
+      { role: "tool", tool_call_id: "call_1", content: "1 view: front\n[A picture was left out: this model cannot see pictures.]" },
+      { role: "tool", tool_call_id: "call_2", content: "2" },
+    ]);
+  });
 });
 
 describe("openai-compatible response", () => {
