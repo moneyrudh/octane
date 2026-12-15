@@ -9,7 +9,7 @@ The product bar is: a clean UI, a fast agent, and results that are fun to show. 
 - **Language:** TypeScript everywhere (agent, engine, editor, game scripts are JavaScript).
 - **UI:** React + Tailwind. A clean, minimal UI is a hard requirement, not polish for later.
 - **Rendering:** Three.js. It draws on the GPU (WebGL today; its WebGPU renderer is an option later).
-- **Physics:** Rapier (`@dimforge/rapier3d`). Don't write a physics engine.
+- **Physics:** Rapier (`@dimforge/rapier3d-compat`, the build with its WebAssembly inside the script, because the sandbox can load nothing). Don't write a physics engine.
 - **Joining and cutting shapes:** `three-bvh-csg`. Don't write one. Import it by its full path (`three-bvh-csg/src/index.js`); its default entry for Node loads a second copy of Three.js.
 - **Build/test defaults:** Vite, Vitest. Change these only with a reason.
 - **LLM providers:** called with raw `fetch`. Three adapters: Anthropic, OpenAI-compatible (also covers DeepSeek, OpenRouter, Ollama, Groq), Google Gemini.
@@ -22,8 +22,12 @@ src/
   agent/    loop, provider adapters, tools, event log. No React or Three.js imports
             in the loop or adapters, so they can be tested headless.
   engine/   scene model, Three.js renderer, Rapier physics, script runtime, play mode
-    model/  models built by programs: the shapes, joining and cutting, the sandbox that
-            runs a program, and the builder that turns its recorded steps into a mesh
+    model/  models built by programs: the shapes, joining and cutting, and the builder
+            that turns a program's recorded steps into a mesh
+    play/   the game: physics, scripts and the fixed-step loop (game.ts), what scripts can
+            do (reference.ts, which is part of the agent's prompt), and the step that
+            turns a scene into game data (prepare.ts)
+    sandbox.ts  where code the editor did not write runs: model programs and games
   editor/   React UI: viewport, scene tree, inspector, asset panel, agent side panel
     agent/  the agent in the editor: its scene tools, its prompt, the scene written out
             for the model, the session behind the chat panel, model settings. No React.
@@ -45,8 +49,11 @@ scripts/    `npm run chat` (terminal chat with the core), `npm run eval` (the ev
 - **The agent must be able to see and check its work:** viewport screenshots from several angles, scene queries, and (later) a bot player in play mode.
 - **Models are generated as code,** not raw vertex lists: the agent writes programs against a small geometry library (primitives, extrude, lathe, tube, hull, mirror, cut). Low-poly is the art style. The program is stored in the scene as an asset; the mesh is built from it and never saved, so the scene stays data and undo covers models too.
 - **A program only records what it asks for.** Each call (`box`, `.move`, `subtract`) writes down a step and returns a token. The run gives back the list of steps as text, and the editor checks every step and builds the geometry itself, under limits on steps, triangles and time. What the agent can call is in `MODEL_API` in `src/engine/model/program.ts`, which is part of the system prompt.
-- **Code we did not write runs in the sandbox, never in the page.** `src/engine/model/sandbox.ts`: a frame with `sandbox="allow-scripts"` (its own origin, so no access to the page, the project or the API key), a content security policy that allows no connections, and a fresh worker per run that is stopped when its time is up. A project opened from someone else brings its programs with it, so this holds for every program, not only the agent's. Game scripts (step 5) must run behind the same walls.
-- **Game scripts are JavaScript files attached to objects,** hot-reloaded, and run isolated from the editor with access only to the API we expose.
+- **Code we did not write runs in the sandbox, never in the page.** `src/engine/sandbox.ts`: a frame with `sandbox="allow-scripts"` (its own origin, so no access to the page, the project or the API key), a content security policy that allows no connections, and a fresh worker per run that is stopped when its time is up. A project opened from someone else brings its programs with it, so this holds for every program, not only the agent's. Games run behind the same walls: the whole game (physics and scripts) is one worker in that frame, and only plain data crosses, keys in and positions out.
+- **Game scripts are JavaScript attached to objects,** stored in the scene as assets, and run isolated from the editor with access only to the API we expose: `self`, `game`, `input` and `props` (see `Thing` in `src/engine/play/game.ts`). When that API changes, `GAME_API` in `reference.ts` changes with it, since that is how the agent knows it.
+- **A game is a copy of the scene.** Play takes the scene as it is; nothing a game does is written to the document, and Stop shows the scene again exactly as it was. An edit while a game is running ends the game.
+- **The game runs in fixed steps of 1/60 s,** physics and scripts both, so a run is the same at any frame rate and can be played with nobody watching: that is how the agent's `run_game` and the eval checks work.
+- **The game's worker is bundled as text** by the plugin in `vite.config.ts` (`virtual:play-runtime`), because the sandbox has to be handed its code. Nothing under `src/engine/play` that the worker imports may import from the editor or from Three.js.
 - **`ask_user` is a tool.** The agent can ask for a choice (a folder, a font, one of three options) and the UI renders it properly.
 - **The agent is told the scene with every message.** The state of the editor (scene and selection) is attached to each user message, because the user edits by hand between turns. The system prompt never changes, so providers can cache it.
 - **One tool call is one undo step,** applied as a whole or not at all. A call that changes many objects is a single batch command.
@@ -72,8 +79,9 @@ scripts/    `npm run chat` (terminal chat with the core), `npm run eval` (the ev
 3. **Agent in the editor:** side panel chat, scene tools, screenshots, `ask_user`.
 4. **Model generation:** geometry library, render-look-revise loop.
 5. **Behaviour:** script runtime, play mode, Rapier physics.
-6. **Bot playtester:** the agent presses play and checks the scene works.
-7. **Share and ship:** export a game as a web page, Gemini adapter, fallback chains, desktop wrapper.
+6. **Show what changed:** an edit by the agent should not land in a single frame. An object it adds grows in from nothing, one it removes shrinks away, and one it changes eases to its new place, size or color with a short glow around it; its row in the scene tree lights up at the same moment. These are effects in the editor's view only: the document changes at once, as now, so undo, saving and the agent's next step never wait for them. The agent's pictures and `run_game` show the finished state, never a half-way frame. No effects during a game, with "reduce motion" on, or when one call changes many objects (those fade together). Mockup first.
+7. **Bot playtester:** the agent presses play and checks the scene works.
+8. **Share and ship:** export a game as a web page, Gemini adapter, fallback chains, desktop wrapper.
 
 The eval suite (fixed prompts, checked scene outcomes) is in `src/evals` and should grow with every step.
 
@@ -84,6 +92,6 @@ Parked ideas: background "characters" (long-running agents with triggers and sco
 - After changes, run the typecheck, linter and tests. Fix all errors and warnings before calling a change done.
 - Write tests for the agent core (event log, adapters, tool parsing, fallbacks). Never make real API calls in tests; use recorded responses.
 - `npm run eval` runs the eval suite against a real model with the user's key, which costs money. Run it only when the user asks. When a case is added or its check changes, give it a right and a wrong script in `src/evals/cases.test.ts`, so the check itself is tested without a model.
-- When the sandbox or what a program can call changes, check in a real browser that a program still cannot reach the network or the page's storage. The unit tests run programs under Node's `vm`, which shows that programs work, not that the walls hold.
+- When the sandbox or what a program can call changes, check in a real browser that a program still cannot reach the network or the page's storage. The same goes for game scripts. The unit tests run programs and games under Node's `vm`, which shows that they work, not that the walls hold.
 - Never hardcode or log API keys.
 - Keep the agent fast: measure time to first token and avoid blocking the render loop.

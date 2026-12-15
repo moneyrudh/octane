@@ -1,14 +1,18 @@
 // Runs eval cases: each gets a fresh editor with no browser behind it, the same session the
 // chat panel uses, and the model it is given. There is no 3D view, so the agent gets no
 // pictures: `look` tells it to check with get_scene instead, and a model it builds comes
-// back with its measurements only. What is measured is whether the scene comes out right.
+// back with its measurements only. What is measured is whether the scene comes out right,
+// and for a game, whether it plays right: the check plays it, pressing keys.
 
 import type { Provider, SessionEvent, TurnStatus } from "../agent";
 import { AgentSession } from "../editor/agent/session";
+import { PlaySession } from "../editor/play";
 import { Editor } from "../editor/store";
 import type { BuiltModel } from "../engine/model/build";
 import { makeBuilder } from "../engine/model/builder";
 import { runInNode } from "../engine/model/sandbox.node";
+import { checkInline, inlineHost } from "../engine/play/host.inline";
+import type { KeyStroke } from "../engine/play/setup";
 import { AssetLibrary, MemoryAssetStorage } from "../engine/render/assets";
 import { starterScene, type Scene } from "../engine/scene/doc";
 import type { EvalCase } from "./cases";
@@ -38,7 +42,8 @@ export async function runCase(evalCase: EvalCase, providers: Provider[]): Promis
   const editor = new Editor(starterScene(), new AssetLibrary(new MemoryAssetStorage(), undefined, makeBuilder(runInNode)));
   await evalCase.setup?.(editor);
   const before = editor.getState().scene;
-  const session = new AgentSession(editor, { providers: () => providers });
+  const play = new PlaySession(editor, inlineHost, checkInline);
+  const session = new AgentSession(editor, { providers: () => providers, play });
 
   // Nobody is here to answer a question, so the first choice is taken, a moment later as a person would.
   let answered = 0;
@@ -56,7 +61,8 @@ export async function runCase(evalCase: EvalCase, providers: Provider[]): Promis
   const status = turn?.status ?? "error";
 
   const scene = editor.getState().scene;
-  const problems = status === "done" ? evalCase.check({ before, scene, events, models: await builtModels(editor, [before, scene]) }) : [`the turn ended as "${status}": ${lastNotice(events)}`];
+  const outcome = { before, scene, events, models: await builtModels(editor, [before, scene]), play: (seconds: number, strokes: readonly KeyStroke[] = []) => play.test(seconds, strokes).then((run) => run.report) };
+  const problems = status === "done" ? await evalCase.check(outcome) : [`the turn ended as "${status}": ${lastNotice(events)}`];
   const replies = events.filter((event) => event.type === "assistant_message");
   const results = events.filter((event) => event.type === "tool_result");
   return {

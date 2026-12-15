@@ -5,14 +5,17 @@
 //
 // Every case starts from the starter scene: a sun, a ground and a box at the origin.
 //
+// A case about a game plays it: the check holds keys down and looks at where things end up.
+//
 // A case about a model the agent builds measures the mesh too: how big it is, and how much
 // of the box around it it fills, which tells a hollow mug from a solid one.
 
 import type { SessionEvent } from "../agent";
 import type { BuiltModel } from "../engine/model/build";
+import type { KeyStroke, RunReport } from "../engine/play/setup";
 import { volumeOf } from "../engine/model/solid";
 import type { Command } from "../engine/scene/commands";
-import { DEFAULT_ENVIRONMENT, findAsset, findNode, IDENTITY, makeNode, subtree, type Asset, type Scene, type SceneNode } from "../engine/scene/doc";
+import { DEFAULT_BODY, DEFAULT_ENVIRONMENT, findAsset, findNode, IDENTITY, makeNode, subtree, type Asset, type Scene, type SceneNode } from "../engine/scene/doc";
 import type { Editor } from "../editor/store";
 import { boundsOf, centreOf, hasShape, rgb, sizeOf, type Box } from "./geometry";
 
@@ -23,6 +26,8 @@ export interface Outcome {
   readonly events: readonly SessionEvent[];
   /** What each model program in `before` and `scene` builds, by the text of the program. */
   readonly models: ReadonlyMap<string, BuiltModel>;
+  /** Plays the game the scene now makes for a while, pressing the given keys at their times, and says what happened. */
+  readonly play: (seconds: number, strokes?: readonly KeyStroke[]) => Promise<RunReport>;
 }
 
 export interface EvalCase {
@@ -31,7 +36,7 @@ export interface EvalCase {
   /** Changes the starter scene or the selection before the request is sent. */
   readonly setup?: (editor: Editor) => void | Promise<void>;
   /** What is wrong with the outcome, one line each. Empty means the case passed. */
-  readonly check: (outcome: Outcome) => string[];
+  readonly check: (outcome: Outcome) => string[] | Promise<string[]>;
 }
 
 /** The nodes the agent added, top-level ones only or all of them. */
@@ -75,6 +80,16 @@ function fill(model: BuiltModel): number {
   const { min, max } = model.stats.bounds;
   return volumeOf(model.solid) / ((max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]));
 }
+
+/** Where an object ended up in a run, or undefined if it is no longer in the game. */
+const endOf = (report: RunReport, id: string) => report.objects.find((object) => object.id === id)?.position;
+/** What went wrong in scripts during a run, in a line, or nothing. */
+const mistakes = (report: RunReport) => report.problems.map((problem) => `${problem.script}: ${problem.message}`).join("; ");
+
+/** A script with a slip in one word, for the case that asks for it to be found. */
+const JUMP_WITH_TYPO = `function update(dt) {
+  if (input.pressed("space") && self.grounded) self.velocty.y = 6;
+}`;
 
 /** A table with thin legs, for the case that asks for it to be changed. The numbers are spelled out so that the change is easy to make. */
 const TABLE = `const top = box(1.6, 0.08, 0.9).move(0, 0.76, 0).color("#b98a5a");
@@ -283,6 +298,72 @@ export const CASES: readonly EvalCase[] = [
         expect(near(after.stats.bounds.max[1], before.stats.bounds.max[1], 0.05), "the table changed height");
         expect(near(after.stats.bounds.min[1], 0, 0.02), "the legs no longer reach the ground");
       }),
+  },
+  {
+    name: "fall",
+    prompt: "The box is up in the air. Make it fall and land on the ground when the game is played.",
+    setup: (editor) => editor.updateNode("box", { transform: { position: [0, 4, 0] } }),
+    check: async (outcome) => {
+      const run = await outcome.play(3);
+      const box = endOf(run, "box");
+      return problems((expect) => {
+        if (!box) return expect(false, "the box is gone from the game");
+        expect(mistakes(run) === "", `scripts went wrong: ${mistakes(run)}`);
+        expect(between(box[1], 0.3, 0.8), `after 3 s the box is at y=${box[1]}: ${box[1] > 0.8 ? "it did not fall" : "it fell through the ground"}`);
+        expect(findNode(outcome.scene, "box")?.transform.position[1] === 4, "the box was moved in the scene, instead of being made to fall in the game");
+      });
+    },
+  },
+  {
+    name: "controls",
+    prompt: "Make the box a player on the ground that I can move left and right with A and D.",
+    check: async (outcome) => {
+      const [still, right, left] = [await outcome.play(1.5), await outcome.play(1.5, [{ key: "d", at: 0.2, hold: 1 }]), await outcome.play(1.5, [{ key: "a", at: 0.2, hold: 1 }])];
+      return problems((expect) => {
+        const [rest, moved, back] = [endOf(still, "box"), endOf(right, "box"), endOf(left, "box")];
+        if (!rest || !moved || !back) return expect(false, "the box is gone from the game");
+        expect(mistakes(right) === "", `scripts went wrong: ${mistakes(right)}`);
+        expect(Math.abs(rest[0]) <= 0.3, `with no key held the box moved to x=${rest[0]}`);
+        expect(moved[0] >= 1, `holding D for a second took the box to x=${moved[0]}, which is not to the right`);
+        expect(back[0] <= -1, `holding A for a second took the box to x=${back[0]}, which is not to the left`);
+        expect([rest, moved, back].every((end) => between(end[1], 0.3, 0.8)), "the box does not stay on the ground");
+      });
+    },
+  },
+  {
+    name: "finish",
+    prompt: "Put a finish line 6 units to the right of the box. When I drive the box onto it with D, I win the game.",
+    check: async (outcome) => {
+      const [waiting, driving] = [await outcome.play(3), await outcome.play(8, [{ key: "d", at: 0.2, hold: 7.5 }])];
+      return problems((expect) => {
+        expect(mistakes(driving) === "", `scripts went wrong: ${mistakes(driving)}`);
+        expect(waiting.state === "running", `without touching a key the game was ${waiting.state} after 3 s`);
+        expect(driving.state === "won", `holding D for 7.5 s did not win the game: the box ended at [${endOf(driving, "box")?.join(", ") ?? "nowhere"}]`);
+      });
+    },
+  },
+  {
+    name: "repair",
+    prompt: "The box should jump when I press space, but nothing happens. Find out why and fix it.",
+    setup: (editor) => {
+      const commands: Command[] = [
+        { type: "add_asset", asset: { id: "jump", name: "Jump", type: "script", code: JUMP_WITH_TYPO } },
+        { type: "update_node", id: "ground", patch: { body: { ...DEFAULT_BODY, type: "static" } } },
+        { type: "update_node", id: "box", patch: { body: { ...DEFAULT_BODY, lockRotation: true }, scripts: [{ asset: "jump", props: {} }] } },
+      ];
+      editor.execute({ type: "batch", commands });
+    },
+    check: async (outcome) => {
+      // Space at 0.3 s; a third of a second later a jump is near its top.
+      const [jumping, landed] = [await outcome.play(0.65, [{ key: "space", at: 0.3 }]), await outcome.play(3, [{ key: "space", at: 0.3 }])];
+      return problems((expect) => {
+        const [up, down] = [endOf(jumping, "box"), endOf(landed, "box")];
+        if (!up || !down) return expect(false, "the box is gone from the game");
+        expect(mistakes(landed) === "", `scripts still go wrong: ${mistakes(landed)}`);
+        expect(up[1] >= 1, `a third of a second after space the box is at y=${up[1]}, so it did not jump`);
+        expect(between(down[1], 0.3, 0.8), `after the jump the box is at y=${down[1]}, not back on the ground`);
+      });
+    },
   },
   {
     name: "ask",
