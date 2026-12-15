@@ -167,6 +167,28 @@ describe("assets", () => {
     expect(() => applyCommand(scene, { type: "remove_asset", id: "rock" })).toThrow(/still used by "Box"/);
     expect(() => applyCommand(scene, { type: "remove_asset", id: "gone" })).toThrow(/no asset/);
   });
+
+  it("changes the name and the program of a model made by a program, and undoes exactly that", () => {
+    const mug = { id: "mug", name: "Mug", type: "code", code: "return box(1, 1, 1);" } as const;
+    const scene = apply(starterScene(), { type: "add_asset", asset: mug });
+    const reworked = applyCommand(scene, { type: "update_asset", id: "mug", patch: { code: "return sphere(1);" } });
+    expect(reworked.scene.assets["mug"]).toEqual({ ...mug, code: "return sphere(1);" });
+    expect(reworked.inverse).toEqual({ type: "update_asset", id: "mug", patch: { code: mug.code } });
+    expect(apply(reworked.scene, reworked.inverse)).toEqual(scene);
+
+    const renamed = applyCommand(scene, { type: "update_asset", id: "mug", patch: { name: "Cup", code: mug.code } });
+    expect(renamed.scene.assets["mug"]).toEqual({ ...mug, name: "Cup" });
+    expect(renamed.inverse).toEqual({ type: "update_asset", id: "mug", patch: { name: "Mug" } });
+    // Nothing to change leaves the very same document.
+    expect(applyCommand(scene, { type: "update_asset", id: "mug", patch: { name: "Mug" } }).scene).toBe(scene);
+  });
+
+  it("refuses a program for an imported file, or for an asset that is not there", () => {
+    const scene = apply(starterScene(), { type: "add_asset", asset: ROCK });
+    expect(() => applyCommand(scene, { type: "update_asset", id: "rock", patch: { code: "return box(1, 1, 1);" } })).toThrow(/imported file/);
+    expect(() => applyCommand(scene, { type: "update_asset", id: "gone", patch: { name: "Stone" } })).toThrow(/no asset/);
+    expect(apply(scene, { type: "update_asset", id: "rock", patch: { name: "Stone" } }).assets["rock"]?.name).toBe("Stone");
+  });
 });
 
 describe("update_scene", () => {

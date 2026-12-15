@@ -1,5 +1,5 @@
-// The imported files of the project. Drag one into the viewport, or double-click it, to
-// place another copy in the scene.
+// The models of the project: files that were imported, and models the agent built. Drag one
+// into the viewport, or double-click it, to place another copy in the scene.
 
 import { useEditor, useEditorState, useLibraryVersion } from "../hooks";
 import { WORDS } from "../words";
@@ -39,7 +39,7 @@ export function Assets() {
                   <ModelIcon />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{asset.name}</span>
-                <span className="shrink-0 pr-1 font-mono text-[11px] font-medium text-dim group-hover:hidden">{formatSize(asset.size)}</span>
+                <span className="shrink-0 pr-1 font-mono text-[11px] font-medium text-dim group-hover:hidden">{asset.type === "model" ? formatSize(asset.size) : trianglesOf(editor.library.stats(asset.id)?.triangles)}</span>
                 <span className="hidden shrink-0 items-center text-[12px] font-medium text-dim group-hover:flex">
                   {uses > 0 ? (
                     <span className="pr-1">{uses === 1 ? "used once" : `used ${uses} times`}</span>
@@ -63,4 +63,9 @@ export function Assets() {
       </button>
     </div>
   );
+}
+
+/** "312 tris": how heavy a built model is, in the short form 3D tools use. */
+function trianglesOf(count: number | undefined): string {
+  return count === undefined ? "" : `${count} tris`;
 }

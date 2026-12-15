@@ -1,12 +1,17 @@
-// Imported models. A scene document records that an asset exists (its ID, name and size);
-// the file's bytes and the Three.js objects parsed from them live here.
+// The models of a project, ready to draw. A scene document records that an asset exists;
+// the Three.js objects made from it live here.
 //
-// Bytes go to an `AssetStorage`, so a project survives a reload. The parsed model is kept as
-// a template, and every node that uses the asset gets a clone that shares the template's
+// An imported file is parsed from its bytes, which go to an `AssetStorage` so that a project
+// survives a reload. A model made by a program is built from the program in the document,
+// and built again whenever the program changes. Either way the result is kept as a
+// template, and every node that uses the asset gets a clone that shares the template's
 // geometry and materials.
 
 import { Box3, type Material, type Mesh, type Object3D } from "three";
+import type { BuiltModel, ModelStats } from "../model/build";
+import type { ModelBuilder } from "../model/builder";
 import type { Asset } from "../scene/doc";
+import { builtObject, disposeBuilt } from "./built";
 
 /** Where the bytes of imported files are kept. The editor uses IndexedDB; tests use memory. */
 export interface AssetStorage {
@@ -50,10 +55,16 @@ export class AssetLibrary implements ModelSource {
   private pending = new Set<string>();
   private listeners = new Set<(id: string) => void>();
   private changes = 0;
+  /** For each model made by a program: the program its template was built from, and what came out. */
+  private built = new Map<string, { code: string; stats: ModelStats }>();
+  /** The program each such model should be showing, while that is still being built. */
+  private wanted = new Map<string, string>();
 
+  /** @param builder builds models from programs. Without one, such models cannot be shown. */
   constructor(
     private readonly storage: AssetStorage,
     private readonly parse: ModelParser = parseModel,
+    private readonly builder?: ModelBuilder,
   ) {}
 
   template(id: string): Object3D | undefined {
@@ -89,11 +100,44 @@ export class AssetLibrary implements ModelSource {
   }
 
   /**
-   * Starts loading, from storage, any of these assets that is not loaded yet. Returns at
-   * once; subscribers hear about each model as it arrives.
+   * Builds a model from a program without keeping it. For checking a program before it goes
+   * into the scene. Rejects with a `ModelError` that says what is wrong with the program.
+   */
+  build(code: string): Promise<BuiltModel> {
+    if (!this.builder) return Promise.reject(new Error("Models cannot be built from programs here."));
+    return this.builder(code);
+  }
+
+  /** Takes in a model that `build` made from `code`, as the one to draw for an asset. */
+  adopt(id: string, code: string, model: BuiltModel): void {
+    const old = this.built.has(id) ? this.templates.get(id) : undefined;
+    this.templates.set(id, builtObject(model.solid));
+    this.built.set(id, { code, stats: model.stats });
+    this.wanted.delete(id);
+    this.errors.delete(id);
+    this.announce(id);
+    // After the announcement, by which time every node has swapped to a clone of the new one.
+    if (old) disposeBuilt(old);
+  }
+
+  /** The size of a model made by a program, once it is built. */
+  stats(id: string): ModelStats | undefined {
+    return this.built.get(id)?.stats;
+  }
+
+  /**
+   * Starts loading any of these assets that is not ready yet: a file from storage, or a
+   * program whose model has not been built or was built from an older program. Returns at
+   * once; subscribers hear about each model as it arrives. Call it whenever the assets of
+   * the scene change.
    */
   load(assets: Iterable<Asset>): void {
     for (const asset of assets) {
+      if (asset.type === "code") {
+        if (this.built.get(asset.id)?.code === asset.code) this.wanted.delete(asset.id);
+        else if (this.wanted.get(asset.id) !== asset.code) void this.rebuild(asset.id, asset.name, asset.code);
+        continue;
+      }
       if (this.templates.has(asset.id) || this.errors.has(asset.id) || this.pending.has(asset.id)) continue;
       this.pending.add(asset.id);
       void this.restore(asset);
@@ -125,6 +169,23 @@ export class AssetLibrary implements ModelSource {
       this.pending.delete(asset.id);
       this.announce(asset.id);
     }
+  }
+
+  private async rebuild(id: string, name: string, code: string): Promise<void> {
+    this.wanted.set(id, code);
+    let model: BuiltModel | undefined;
+    let problem = "";
+    try {
+      model = await this.build(code);
+    } catch (error) {
+      problem = messageOf(error);
+    }
+    // The program may have changed again while this one was being built.
+    if (this.wanted.get(id) !== code) return;
+    if (model) return this.adopt(id, code, model);
+    this.wanted.delete(id);
+    this.errors.set(id, `Could not build "${name}": ${problem}`);
+    this.announce(id);
   }
 
   private announce(id: string): void {

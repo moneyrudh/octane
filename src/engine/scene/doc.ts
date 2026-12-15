@@ -32,11 +32,11 @@ export const PRIMITIVE_SHAPES = ["box", "sphere", "cylinder", "cone", "torus", "
 /** What a node draws. Every primitive fits in a 1 x 1 x 1 box; size comes from the node's scale. */
 export const MeshSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("primitive"), shape: z.enum(PRIMITIVE_SHAPES) }),
-  /** An imported model. `asset` is a key in the document's `assets`. */
+  /** An imported model, or one made by a program. `asset` is a key in the document's `assets`. */
   z.strictObject({ type: z.literal("model"), asset: IdSchema }),
 ]);
 
-/** The surface of a primitive. Imported models keep their own materials. */
+/** The surface of a primitive. Models keep their own colors. */
 export const MaterialSchema = z.strictObject({
   color: ColorSchema,
   roughness: z.number().min(0).max(1),
@@ -67,18 +67,33 @@ export const NodeSchema = z.strictObject({
   light: LightSchema.optional(),
 });
 
+/** The longest model program a document may hold, in characters. */
+export const MAX_MODEL_CODE = 20_000;
+
 /**
- * The record of an imported file. The bytes themselves are kept outside the document (see
- * render/assets.ts), so the document stays small enough to copy, diff and send to a model.
+ * Something a node can draw that is more than a built-in shape. There are two kinds:
+ *
+ * - "model": an imported file. The bytes are kept outside the document (see render/assets.ts),
+ *   so the document stays small enough to copy, diff and send to a model.
+ * - "code": a model made by a program (see engine/model). The program is the asset; the mesh
+ *   is built from it whenever it is needed and is never stored.
  */
-export const AssetSchema = z.strictObject({
-  id: IdSchema,
-  name: z.string().min(1).max(200),
-  type: z.literal("model"),
-  format: z.enum(["glb", "gltf"]),
-  /** Size of the file in bytes. */
-  size: z.number().int().min(0),
-});
+export const AssetSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    id: IdSchema,
+    name: z.string().min(1).max(200),
+    type: z.literal("model"),
+    format: z.enum(["glb", "gltf"]),
+    /** Size of the file in bytes. */
+    size: z.number().int().min(0),
+  }),
+  z.strictObject({
+    id: IdSchema,
+    name: z.string().min(1).max(200),
+    type: z.literal("code"),
+    code: z.string().min(1).max(MAX_MODEL_CODE),
+  }),
+]);
 
 export const EnvironmentSchema = z.strictObject({
   background: ColorSchema,
