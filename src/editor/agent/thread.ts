@@ -76,6 +76,12 @@ function stepLabel(call: ToolCallBlock): string {
       return `Removed ${objects(count("ids"))}`;
     case "duplicate_objects":
       return count("copies") === 1 ? "Made 1 copy" : `Made ${count("copies")} copies`;
+    case "create_model":
+      return "Built a model";
+    case "update_model":
+      return "Reworked a model";
+    case "get_model":
+      return "Read a model";
     case "set_scene":
       return "Changed the scene";
     case "get_scene":

@@ -6,6 +6,8 @@ import "@fontsource-variable/figtree";
 import "@fontsource-variable/jetbrains-mono";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { makeBuilder } from "../engine/model/builder";
+import { sandboxRunner } from "../engine/model/sandbox";
 import { App } from "./App";
 import { SettingsStore } from "./agent/settings";
 import { AgentContext, EditorContext } from "./hooks";
@@ -16,7 +18,8 @@ import { openBrowserStorage } from "./storage";
 async function start(): Promise<void> {
   // Without storage the editor still works; `openProject` tells the user nothing will be saved.
   const storage = await openBrowserStorage().catch(() => undefined);
-  const editor = await openProject(storage);
+  // Model programs run in a sandbox: see engine/model/sandbox.ts.
+  const editor = await openProject(storage, undefined, makeBuilder(sandboxRunner()));
   const settings = new SettingsStore();
   const session = await openSession(editor, storage, { providers: settings.providers });
 

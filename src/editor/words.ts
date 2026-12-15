@@ -19,7 +19,7 @@ export interface Words {
   readonly lights: Record<Light["type"], string>;
   /** An object with no shape of its own, which holds other objects. */
   readonly group: string;
-  /** A model that was imported from a file. */
+  /** A model: one imported from a file, or one the agent built. */
   readonly model: string;
   /** The titles of the parts of the screen. */
   readonly panels: { readonly scene: string; readonly assets: string; readonly add: string; readonly agent: string };

@@ -484,6 +484,8 @@ export class Editor {
       const present = allNodes(scene).flatMap((node) => (touched.has(node.id) ? [node.id] : []));
       if (present.length > 0) selection = present;
     }
+    // A model made by a program is built from the document, so an undo or redo that changes the program must rebuild it.
+    if (scene.assets !== this.state.scene.assets) this.library.load(Object.values(scene.assets));
     const alive = selection.filter((id) => findNode(scene, id));
     this.set({
       scene,

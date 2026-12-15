@@ -35,6 +35,7 @@ import { FINISH_ORDER, FINISHES, LIGHT_COLORS, newMaterial } from "../palette";
 import type { Editor } from "../store";
 import { WORDS } from "../words";
 import { describeNodes, describeScene, kindOf } from "./describe";
+import { modelTools } from "./models";
 
 /** A question the agent puts to the user, with a few answers to pick from. */
 export interface Question {
@@ -81,7 +82,7 @@ const AddSpec = z.strictObject({
   rotation: vec3("[x, y, z] in degrees."),
   scale: vec3("[x, y, z]. A shape is 1 unit across at scale 1, so this is its size."),
   ...lookFields,
-  asset: IdSchema.optional().describe('Only for kind "model": the asset id of an imported model.'),
+  asset: IdSchema.optional().describe('Only for kind "model": the asset id of a model you built or the user imported.'),
 });
 
 const ChangeSpec = z.strictObject({
@@ -134,7 +135,7 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
   const addObjects = defineTool({
     name: "add_objects",
     description:
-      "Adds objects to the scene: shapes (box, sphere, cylinder, cone, torus, plane), a sun, a light, a group to hold other objects, or a copy of an imported model. " +
+      "Adds objects to the scene: shapes (box, sphere, cylinder, cone, torus, plane), a sun, a light, a group to hold other objects, or another copy of a model that is already in the project. " +
       "Add everything you need in one call. To build something out of parts, add a group first with an id you choose, then its parts with that id as `parent`. " +
       "All of it is added, or none of it if one object is wrong. Answers with the objects as added, ids included.",
     input: z.strictObject({ objects: z.array(AddSpec).min(1).max(60) }),
@@ -304,7 +305,7 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
     },
   });
 
-  return [getScene, addObjects, updateObjects, removeObjects, duplicateObjects, setScene, look, askUser];
+  return [getScene, addObjects, updateObjects, removeObjects, duplicateObjects, setScene, ...modelTools(editor), look, askUser];
 }
 
 // ---------------------------------------------------------------------------
@@ -344,11 +345,12 @@ function newNode(editor: Editor, scene: Scene, spec: AddSpec, spot: Vec3): Scene
   const asset = spec.asset === undefined ? undefined : findAsset(scene, spec.asset);
   if (!asset) {
     const known = Object.keys(scene.assets);
-    throw new Error(`A model needs \`asset\`: the id of an imported model. ${known.length > 0 ? `The imported models are: ${known.join(", ")}.` : "No models have been imported. Only the user can import one, by dropping a .glb file on the editor."}`);
+    throw new Error(`A model needs \`asset\`: the asset id of a model in the project. ${known.length > 0 ? `The models are: ${known.join(", ")}.` : "There are none yet. Build one with create_model, or the user can import a .glb file by dropping it on the editor."}`);
   }
   // Many models have their origin at their centre. Lift those so they stand on the ground.
   const lowest = editor.library.bounds(asset.id)?.min.y ?? 0;
-  return makeNode({ ...node(asset.name.replace(/\.[^.]+$/, "").slice(0, 90) || WORDS.model, lowest < 0 ? -lowest * Math.abs(scale[1]) : 0), mesh: { type: "model", asset: asset.id } });
+  const name = asset.type === "model" ? asset.name.replace(/\.[^.]+$/, "") : asset.name;
+  return makeNode({ ...node(name.slice(0, 90) || WORDS.model, lowest < 0 ? -lowest * Math.abs(scale[1]) : 0), mesh: { type: "model", asset: asset.id } });
 }
 
 /** The commands for one entry of `update_objects`, against the scene as the earlier entries left it. */
@@ -409,7 +411,7 @@ function checkLook(kind: string, look: Look): void {
   if (surface && !isShape(kind)) throw new Error(`finish, roughness and metalness are for shapes, and this is a ${kind}.`);
   if (lighting && !isLight(kind)) throw new Error(`intensity and shadows are for a sun or a light, and this is a ${kind}.`);
   if (look.color !== undefined && !isShape(kind) && !isLight(kind)) {
-    throw new Error(kind === "group" ? "A group has no color of its own. Set the color of the shapes inside it." : "An imported model keeps its own colors, which cannot be changed here.");
+    throw new Error(kind === "group" ? "A group has no color of its own. Set the color of the shapes inside it." : "A model keeps its own colors. For a model you built, change them in its program with update_model.");
   }
 }
 
