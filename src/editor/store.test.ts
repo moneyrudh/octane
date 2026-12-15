@@ -28,6 +28,9 @@ class FakeView implements ViewLink {
   groundPoint(): Vec3 {
     return this.ground;
   }
+  capture(): [] {
+    return [];
+  }
 }
 
 const names = (editor: Editor, parent: string | null = null) => childrenOf(editor.getState().scene, parent).map((id) => findNode(editor.getState().scene, id)!.name);

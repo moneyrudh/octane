@@ -5,7 +5,7 @@
 // Nothing is drawn unless something changed. An editor spends most of its life sitting
 // still, and a canvas that redraws 60 times a second while idle keeps the fan running.
 
-import { PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene as ThreeScene, Vector2, Vector3, WebGLRenderer, type Object3D } from "three";
+import { PCFShadowMap, PerspectiveCamera, type Box3, Plane, Raycaster, Scene as ThreeScene, Vector2, Vector3, WebGLRenderer, type Object3D } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Scene, Vec3 } from "../scene/doc";
 import { round } from "../scene/math";
@@ -14,6 +14,7 @@ import { TransformGizmo, type GizmoMode, type GizmoSpace, type TransformEdit } f
 import { Grid } from "./grid";
 import { SelectionOutline } from "./outline";
 import { SceneView } from "./SceneView";
+import { VIEW_DIRECTIONS, type Shot, type ViewName } from "./shots";
 
 export interface ViewportEvents {
   /** The user clicked a node, or empty space (`null`). `extend` is true with Shift, Cmd or Ctrl held. */
@@ -36,6 +37,8 @@ export interface ViewportState {
 const CLICK_SLOP = 4;
 const FLIGHT_MS = 260;
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
+/** The longer side of a picture taken for the agent, in pixels. Enough to judge shapes by, and cheap to send. */
+const SHOT_SIZE = 768;
 
 export class Viewport {
   private readonly renderer: WebGLRenderer;
@@ -169,6 +172,43 @@ export class Viewport {
     return [round(this.orbit.target.x, 1), 0, round(this.orbit.target.z, 1)];
   }
 
+  /**
+   * Takes pictures of the scene for the agent: the user's own view ("current"), or the given
+   * nodes framed from a named side (the whole scene if no nodes are given). The handles and
+   * the selection outline are left out. The user's camera is not touched, and nothing of
+   * this reaches the screen: the real view is drawn again before the browser shows a frame.
+   */
+  capture(views: readonly ViewName[], ids: readonly string[] = []): Shot[] {
+    const canvas = this.renderer.domElement;
+    if (canvas.width === 0 || canvas.height === 0) return [];
+    const scale = Math.min(1, SHOT_SIZE / Math.max(canvas.width, canvas.height));
+    const picture = document.createElement("canvas");
+    picture.width = Math.max(1, Math.round(canvas.width * scale));
+    picture.height = Math.max(1, Math.round(canvas.height * scale));
+    const context = picture.getContext("2d");
+    if (!context) return [];
+
+    const box = this.view.bounds(ids);
+    const showHandles = this.gizmo.hide();
+    const shots = views.map((view): Shot => {
+      const { camera, target } = this.shotCamera(view, box);
+      this.grid.follow(camera, target);
+      this.renderer.render(this.three, camera);
+      // The drawing buffer keeps its picture only until the browser next shows a frame, so it is copied out at once.
+      context.drawImage(canvas, 0, 0, picture.width, picture.height);
+      return {
+        view,
+        mediaType: "image/jpeg",
+        data: picture.toDataURL("image/jpeg", 0.85).replace(/^data:[^,]*,/, ""),
+        eye: [round(camera.position.x, 2), round(camera.position.y, 2), round(camera.position.z, 2)],
+        target: [round(target.x, 2), round(target.y, 2), round(target.z, 2)],
+      };
+    });
+    showHandles();
+    this.draw();
+    return shots;
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.frameRequest);
     this.resizer.disconnect();
@@ -234,6 +274,23 @@ export class Viewport {
     this.orbit.target.lerpVectors(flight.fromFocus, flight.toFocus, eased);
     if (t === 1) this.flight = undefined;
     return true;
+  }
+
+  /** A camera for one picture: a copy of the user's, moved to the named side of `box` and far enough back to fit it. */
+  private shotCamera(view: ViewName, box: Box3): { camera: PerspectiveCamera; target: Vector3 } {
+    const camera = this.camera.clone();
+    if (view === "current" || box.isEmpty()) return { camera, target: this.orbit.target.clone() };
+
+    const target = box.getCenter(new Vector3());
+    const radius = Math.max(box.getSize(new Vector3()).length() / 2, 0.5);
+    const halfAngle = (Math.min(camera.fov, camera.fov * camera.aspect) * Math.PI) / 360;
+    const distance = (radius / Math.sin(Math.min(halfAngle, Math.PI / 2 - 0.01))) * 1.1;
+    camera.position.copy(target).addScaledVector(new Vector3(...VIEW_DIRECTIONS[view]).normalize(), distance);
+    // Straight down there is no "up" to keep level, so the far side (-Z) goes to the top of the picture.
+    if (view === "top") camera.up.set(0, 0, -1);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    return { camera, target };
   }
 
   private refreshOutline(): void {

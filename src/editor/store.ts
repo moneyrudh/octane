@@ -11,6 +11,7 @@
 import { modelFormat, type AssetLibrary } from "../engine/render/assets";
 import type { TransformEdit } from "../engine/render/gizmo";
 import { primitiveBase } from "../engine/render/primitives";
+import type { Shot, ViewName } from "../engine/render/shots";
 import { applyCommand, CommandError, touchedNodes, type Command, type NodePatch, type ScenePatch } from "../engine/scene/commands";
 import {
   allNodes,
@@ -30,7 +31,7 @@ import {
   type SceneNode,
   type Vec3,
 } from "../engine/scene/doc";
-import { History, type Change } from "../engine/scene/history";
+import { History, type Change, type Source } from "../engine/scene/history";
 import { reparentTransform, round } from "../engine/scene/math";
 import { LIGHT_COLORS, newMaterial } from "./palette";
 import { WORDS } from "./words";
@@ -64,6 +65,8 @@ export interface ViewLink {
   reveal(ids: readonly string[]): void;
   /** The point on the ground under a place on the screen, or under the middle of the view. */
   groundPoint(clientX?: number, clientY?: number): Vec3;
+  /** Pictures of the scene for the agent. See `Viewport.capture`. */
+  capture(views: readonly ViewName[], ids?: readonly string[]): Shot[];
 }
 
 export class Editor {
@@ -109,19 +112,37 @@ export class Editor {
    * `select` is what to select afterwards.
    */
   execute(command: Command, options: { label?: string; select?: readonly string[] } = {}): boolean {
-    this.selectNext = options.select;
     try {
-      this.history.execute(command, { label: options.label, source: "user", mergeKey: this.gesture });
+      this.run(command, { ...options, source: "user" });
     } catch (error) {
-      this.selectNext = undefined;
       if (!(error instanceof CommandError)) throw error;
       this.notify(error.message, "error");
       return false;
     }
+    return true;
+  }
+
+  /**
+   * Runs a command the agent sent, through the same history as the user's own edits. A
+   * command that cannot be applied throws its `CommandError` instead of showing a message, so
+   * that the tool can tell the model why.
+   */
+  executeForAgent(command: Command, options: { label?: string; select?: readonly string[] } = {}): void {
+    this.run(command, { ...options, source: "agent" });
+  }
+
+  private run(command: Command, options: { label?: string; select?: readonly string[]; source: Source }): void {
+    this.selectNext = options.select;
+    try {
+      // A drag the user has in hand is theirs alone: the agent's edits never join its undo step.
+      this.history.execute(command, { label: options.label, source: options.source, mergeKey: options.source === "user" ? this.gesture : undefined });
+    } catch (error) {
+      this.selectNext = undefined;
+      throw error;
+    }
     // Still set if the command changed nothing, in which case nobody was told.
     if (this.selectNext) this.select(this.selectNext);
     this.selectNext = undefined;
-    return true;
   }
 
   undo(): void {
@@ -191,6 +212,22 @@ export class Editor {
   /** Flies the camera to the selection, or to the whole scene if nothing is selected. */
   focusSelection(): void {
     this.view?.focus(this.state.selection);
+  }
+
+  /** Where new things go: the ground under the middle of the view, on a half-unit grid. */
+  spot(): Vec3 {
+    const [x, , z] = this.view?.groundPoint() ?? [0, 0, 0];
+    return [Math.round(x * 2) / 2, 0, Math.round(z * 2) / 2];
+  }
+
+  /** Brings these nodes into view if they are out of it. */
+  reveal(ids: readonly string[]): void {
+    this.view?.reveal(ids);
+  }
+
+  /** Pictures of the scene for the agent. None when there is no 3D view to take them with. */
+  capture(views: readonly ViewName[], ids: readonly string[] = []): Shot[] {
+    return this.view?.capture(views, ids) ?? [];
   }
 
   // -------------------------------------------------------------------------
@@ -424,12 +461,6 @@ export class Editor {
     const scene = this.state.scene;
     const node = makeNode({ ...fields, id: newId((candidate) => findNode(scene, candidate) !== undefined), name: uniqueName(scene, fields.name) });
     this.execute({ type: "insert_nodes", nodes: [node], parent: null }, { label: `Add ${node.name}`, select: [node.id] });
-  }
-
-  /** Where new things go: the ground under the middle of the view, on a half-unit grid. */
-  private spot(): Vec3 {
-    const [x, , z] = this.view?.groundPoint() ?? [0, 0, 0];
-    return [Math.round(x * 2) / 2, 0, Math.round(z * 2) / 2];
   }
 
   /** "Box", or "3 objects". */
