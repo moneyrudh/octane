@@ -24,17 +24,22 @@ const HALF: Record<PrimitiveShape, readonly [number, number, number]> = {
  * The box around a node and everything inside it, in scene space. It is the box around each
  * shape's own box, so it is a little generous for round and rotated shapes, which suits
  * checks that allow some slack anyway. A node with nothing to draw counts as a point.
+ * @param modelBox the box around a model in its own space, for nodes that draw one
  */
-export function boundsOf(scene: Scene, id: string): Box {
+export function boundsOf(scene: Scene, id: string, modelBox?: (assetId: string) => Box | undefined): Box {
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
   const corner = new Vector3();
   for (const node of subtree(scene, id)) {
     const matrix = worldMatrix(scene, node.id);
-    const [x, y, z] = node.mesh?.type === "primitive" ? HALF[node.mesh.shape] : node.mesh ? HALF.box : [0, 0, 0];
     if (!node.mesh && node.children.length > 0) continue; // a group is as big as what is in it
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
-      corner.set(sx * x, sy * y, sz * z).applyMatrix4(matrix);
+    const [x, y, z] = node.mesh?.type === "primitive" ? HALF[node.mesh.shape] : node.mesh ? HALF.box : [0, 0, 0];
+    // A model has a box of its own, which need not be centred. Without one it counts as a unit box.
+    const own = node.mesh?.type === "model" ? modelBox?.(node.mesh.asset) : undefined;
+    const low = own?.min ?? [-x, -y, -z];
+    const high = own?.max ?? [x, y, z];
+    for (const sx of [0, 1]) for (const sy of [0, 1]) for (const sz of [0, 1]) {
+      corner.set(sx ? high[0] : low[0], sy ? high[1] : low[1], sz ? high[2] : low[2]).applyMatrix4(matrix);
       min.min(corner);
       max.max(corner);
     }

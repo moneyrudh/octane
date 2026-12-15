@@ -4,9 +4,15 @@
 // the ground, near the box and not inside it. It does not ask for particular sizes or colors.
 //
 // Every case starts from the starter scene: a sun, a ground and a box at the origin.
+//
+// A case about a model the agent builds measures the mesh too: how big it is, and how much
+// of the box around it it fills, which tells a hollow mug from a solid one.
 
 import type { SessionEvent } from "../agent";
-import { DEFAULT_ENVIRONMENT, findNode, subtree, type Scene, type SceneNode } from "../engine/scene/doc";
+import type { BuiltModel } from "../engine/model/build";
+import { volumeOf } from "../engine/model/solid";
+import type { Command } from "../engine/scene/commands";
+import { DEFAULT_ENVIRONMENT, findAsset, findNode, IDENTITY, makeNode, subtree, type Asset, type Scene, type SceneNode } from "../engine/scene/doc";
 import type { Editor } from "../editor/store";
 import { boundsOf, centreOf, hasShape, rgb, sizeOf, type Box } from "./geometry";
 
@@ -15,13 +21,15 @@ export interface Outcome {
   readonly before: Scene;
   readonly scene: Scene;
   readonly events: readonly SessionEvent[];
+  /** What each model program in `before` and `scene` builds, by the text of the program. */
+  readonly models: ReadonlyMap<string, BuiltModel>;
 }
 
 export interface EvalCase {
   readonly name: string;
   readonly prompt: string;
   /** Changes the starter scene or the selection before the request is sent. */
-  readonly setup?: (editor: Editor) => void;
+  readonly setup?: (editor: Editor) => void | Promise<void>;
   /** What is wrong with the outcome, one line each. Empty means the case passed. */
   readonly check: (outcome: Outcome) => string[];
 }
@@ -44,6 +52,35 @@ function problems(run: (expect: (ok: boolean, problem: string) => void) => void)
   });
   return found;
 }
+
+/** An object that draws a model the agent built, with the model and the box around the object in the scene. */
+interface Placed {
+  readonly node: SceneNode;
+  readonly asset: Extract<Asset, { type: "code" }>;
+  readonly model: BuiltModel;
+  readonly box: Box;
+}
+
+function placedModels(scene: Scene, models: Outcome["models"]): Placed[] {
+  return Object.values(scene.nodes).flatMap((node) => {
+    const asset = node.mesh?.type === "model" ? findAsset(scene, node.mesh.asset) : undefined;
+    const model = asset?.type === "code" ? models.get(asset.code) : undefined;
+    if (asset?.type !== "code" || !model) return [];
+    return [{ node, asset, model, box: boundsOf(scene, node.id, () => model.stats.bounds) }];
+  });
+}
+
+/** How much of the box around a model the model fills: 1 for a solid block, far less for something hollow or with an opening. */
+function fill(model: BuiltModel): number {
+  const { min, max } = model.stats.bounds;
+  return volumeOf(model.solid) / ((max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]));
+}
+
+/** A table with thin legs, for the case that asks for it to be changed. The numbers are spelled out so that the change is easy to make. */
+const TABLE = `const top = box(1.6, 0.08, 0.9).move(0, 0.76, 0).color("#b98a5a");
+const legs = [];
+for (const x of [-0.7, 0.7]) for (const z of [-0.35, 0.35]) legs.push(box(0.06, 0.72, 0.06).move(x, 0.36, z).color("#8a6a45"));
+return group(top, legs);`;
 
 const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
 const between = (value: number, low: number, high: number) => value >= low && value <= high;
@@ -185,6 +222,66 @@ export const CASES: readonly EvalCase[] = [
         const sky = outcome.scene.environment.background !== DEFAULT_ENVIRONMENT.background;
         expect([warm, low, sky].filter(Boolean).length >= 2, `only ${[warm && "a warm sun", low && "a low sun", sky && "a new sky color"].filter(Boolean).join(" and ") || "nothing"} changed; sunset needs at least two of a warm sun, a low sun and a new sky color`);
         expect(untouched(outcome, "box"), "the box was changed");
+      }),
+  },
+  {
+    name: "mug",
+    prompt: "Model a coffee mug with a handle.",
+    check: (outcome) =>
+      problems((expect) => {
+        const made = placedModels(outcome.scene, outcome.models).filter(({ node }) => !findNode(outcome.before, node.id));
+        const mug = made[0];
+        if (!mug) return expect(false, "no model was built; a mug is not something the built-in shapes can make");
+        const [width, height, depth] = sizeOf(mug.box);
+        expect(onGround(mug.box, 0.1), `its lowest point is at y=${mug.box.min[1].toFixed(2)}`);
+        expect(between(height, 0.05, 2.5), `it is ${height.toFixed(2)} units tall`);
+        // A handle makes it longer one way than the other.
+        expect(Math.max(width, depth) / Math.min(width, depth) >= 1.12, "it is as wide as it is deep, so nothing sticks out like a handle");
+        // A cup with room inside fills well under half of the cylinder around it; a solid one fills nearly all of it.
+        const cylinder = (Math.PI / 4) * Math.min(width, depth) ** 2 * height;
+        const [sx, sy, sz] = mug.node.transform.scale;
+        expect((volumeOf(mug.model.solid) * Math.abs(sx * sy * sz)) / cylinder <= 0.7, "it is solid: a mug is hollow");
+      }),
+  },
+  {
+    name: "arch",
+    prompt: "Model a stone archway big enough for a person to walk through, standing on the ground.",
+    check: (outcome) =>
+      problems((expect) => {
+        const made = placedModels(outcome.scene, outcome.models).filter(({ node }) => !findNode(outcome.before, node.id));
+        const arch = made[0];
+        if (!arch) return expect(false, "no model was built");
+        expect(onGround(arch.box, 0.1), `its lowest point is at y=${arch.box.min[1].toFixed(2)}`);
+        expect(between(sizeOf(arch.box)[1], 2, 12), `it is ${sizeOf(arch.box)[1].toFixed(2)} units tall, and a person is about 1.8`);
+        expect(fill(arch.model) <= 0.75, `it fills ${Math.round(fill(arch.model) * 100)}% of the box around it, so it has no opening to walk through`);
+        expect(arch.model.stats.triangles <= 5000, `it has ${arch.model.stats.triangles} triangles, which is not low-poly`);
+      }),
+  },
+  {
+    name: "rework",
+    prompt: "The legs of the table are too thin. Make them about three times as thick.",
+    setup: async (editor) => {
+      const model = await editor.library.build(TABLE);
+      editor.library.adopt("table", TABLE, model);
+      const node = makeNode({ id: "table1", name: "Table", transform: { ...IDENTITY, position: [3, 0, 0] }, mesh: { type: "model", asset: "table" } });
+      const commands: Command[] = [
+        { type: "add_asset", asset: { id: "table", name: "Table", type: "code", code: TABLE } },
+        { type: "insert_nodes", nodes: [node], parent: null },
+      ];
+      editor.execute({ type: "batch", commands });
+    },
+    check: (outcome) =>
+      problems((expect) => {
+        const before = outcome.models.get(TABLE);
+        const asset = findAsset(outcome.scene, "table");
+        const after = asset?.type === "code" ? outcome.models.get(asset.code) : undefined;
+        if (!before || !after) return expect(false, "the table model is gone");
+        expect(placedModels(outcome.scene, outcome.models).length === 1 && untouched(outcome, "table1"), "the table in the scene was moved or replaced, or a second model was added, instead of the model being changed");
+        // Legs three times as thick have nine times the material: 0.010 becomes 0.093 against a top of 0.115.
+        const grown = volumeOf(after.solid) / volumeOf(before.solid);
+        expect(between(grown, 1.3, 2.4), `the model has ${grown.toFixed(2)} times the material it had; thicker legs alone would give about 1.66 times`);
+        expect(near(after.stats.bounds.max[1], before.stats.bounds.max[1], 0.05), "the table changed height");
+        expect(near(after.stats.bounds.min[1], 0, 0.02), "the legs no longer reach the ground");
       }),
   },
   {
