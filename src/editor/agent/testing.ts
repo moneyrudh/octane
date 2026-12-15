@@ -30,6 +30,12 @@ export class FakeView implements ViewLink {
     this.captured.push({ views, ids });
     return views.map((view) => ({ view, mediaType: "image/jpeg", data: "AAAA", eye: [1, 2, 3], target: [0, 0, 0] }));
   }
+  /** The games shown, and `null` for each time the scene was shown again. */
+  games: ({ camera: string | undefined } | null)[] = [];
+  showGame(game: { camera: string | undefined } | null): void {
+    this.games.push(game && { camera: game.camera });
+  }
+  pose(): void {}
 }
 
 /** An editor with no browser behind it, and the agent's tools for it. */

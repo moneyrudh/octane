@@ -1,10 +1,11 @@
-// The bar across the top: the app's name, the scene's name and menu, and undo.
+// The bar across the top: the app's name, the scene's name and menu, Play, and undo.
 
-import { useEditor, useEditorState } from "../hooks";
-import { IconButton } from "./buttons";
+import { useEditor, useEditorState, usePlay, usePlayState } from "../hooks";
+import { WORDS } from "../words";
+import { BUTTON, BUTTON_MAIN, IconButton, Key } from "./buttons";
 import { NAME_FIELD, TextField } from "./fields";
 import { importFromDisk } from "./files";
-import { ImportIcon, Logo, MoreIcon, RedoIcon, SunIcon, UndoIcon } from "./icons";
+import { ImportIcon, Logo, MoreIcon, PlayIcon, RedoIcon, StopIcon, SunIcon, UndoIcon } from "./icons";
 import { MOD, SHIFT } from "./keys";
 import { MenuButton } from "./Menu";
 
@@ -42,6 +43,7 @@ export function TopBar() {
       </span>
 
       <div className="flex-1" />
+      <PlayButton />
       <IconButton label={undoLabel ? `Undo ${undoLabel}` : "Undo"} keys={`${MOD}Z`} align="end" disabled={!undoLabel} onClick={() => editor.undo()}>
         <UndoIcon />
       </IconButton>
@@ -49,5 +51,26 @@ export function TopBar() {
         <RedoIcon />
       </IconButton>
     </header>
+  );
+}
+
+/** Starts the game from the scene as it is, and stops it again. */
+function PlayButton() {
+  const play = usePlay();
+  const phase = usePlayState((state) => state.phase);
+  if (phase === "stopped") {
+    return (
+      <button type="button" className={`${BUTTON_MAIN} mr-1.5`} title={`${WORDS.play.start} (${MOD}Enter)`} onClick={() => void play.start()}>
+        <PlayIcon size={13} />
+        {WORDS.play.start}
+      </button>
+    );
+  }
+  return (
+    <button type="button" className={`${BUTTON} mr-1.5 px-3 py-[7px]`} disabled={phase === "starting"} onClick={() => play.stop()}>
+      <StopIcon size={13} />
+      {phase === "starting" ? "Starting…" : WORDS.play.stop}
+      {phase === "playing" && <Key>Esc</Key>}
+    </button>
   );
 }

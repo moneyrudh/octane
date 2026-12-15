@@ -189,3 +189,29 @@ export const ChatIcon = (props: IconProps) => (
     <path d="M5 5h14v10H10l-5 4z" />
   </Icon>
 );
+
+export const PlayIcon = ({ size = 16 }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0">
+    <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" />
+  </svg>
+);
+
+export const CameraIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="3" y="7" width="12" height="10" rx="2" />
+    <path d="M15 11l6-3v8l-6-3" />
+  </Icon>
+);
+
+export const CodeIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8 7l-5 5 5 5" />
+    <path d="M16 7l5 5-5 5" />
+  </Icon>
+);
+
+export const PlusIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);

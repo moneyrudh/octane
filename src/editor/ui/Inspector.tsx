@@ -1,17 +1,19 @@
 // The panel on the right: the details of whatever is selected, or of the scene itself when
 // nothing is. Every field writes straight to the scene through a command.
 
-import { DEFAULT_MATERIAL, findNode, type Light, type Material, type SceneNode, type Transform, type Vec3 } from "../../engine/scene/doc";
+import { BODY_TYPES, DEFAULT_BODY, DEFAULT_GRAVITY, DEFAULT_MATERIAL, findNode, MAX_SCRIPTS, type Body, type Light, type Material, type SceneNode, type Transform, type Vec3 } from "../../engine/scene/doc";
 import { useEditor, useEditorState } from "../hooks";
 import { FINISH_ORDER, finishOf, FINISHES, SWATCHES } from "../palette";
 import type { Editor } from "../store";
 import { WORDS } from "../words";
 import { IconButton, SEGMENT, SEGMENT_BASE, SEGMENTS } from "./buttons";
 import { ColorField, LABEL, NAME_FIELD, NumberField, ScrubLabel, SelectField, Slider, Switch, TextField } from "./fields";
-import { EyeIcon, EyeOffIcon, TrashIcon } from "./icons";
+import { CloseIcon, CodeIcon, EyeIcon, EyeOffIcon, PlusIcon, TrashIcon } from "./icons";
 import { DELETE, MOD, SHIFT } from "./keys";
+import { MenuButton } from "./Menu";
 import { NodeThumb, SHAPES } from "./nodes";
 import { Row, Section } from "./panels";
+import { openScript } from "./ScriptEditor";
 
 const PANEL = "flex flex-col gap-3.5 px-3.5 pt-3 pb-3.5";
 const TITLE = "font-display text-[15px]/[1.2] font-bold";
@@ -134,7 +136,121 @@ function NodeInspector({ node }: { node: SceneNode }) {
           </Row>
         </Section>
       )}
+
+      {node.camera && (
+        <Section title={WORDS.camera}>
+          <Slider label={properties.fov} value={node.camera.fov} min={10} max={120} step={1} onChange={(fov) => editor.updateNode(node.id, { camera: { fov } }, `Change view angle of ${node.name}`)} {...gesture(editor)} />
+          <p className="text-[12.5px]/[1.35] text-dim">The game is seen through this. It looks the way the marker opens.</p>
+        </Section>
+      )}
+
+      {!light && !node.camera && <PhysicsSection node={node} />}
+      <ScriptsSection node={node} />
     </div>
+  );
+}
+
+/** Whether an object takes part in physics when the game is played, and how. */
+function PhysicsSection({ node }: { node: SceneNode }) {
+  const editor = useEditor();
+  const { body } = node;
+  const { properties, bodies } = WORDS;
+  const setBody = (part: Partial<Body>) => editor.updateNode(node.id, { body: { ...(body ?? DEFAULT_BODY), ...part } }, `Change physics of ${node.name}`);
+  return (
+    <Section title={properties.physics}>
+      <div role="group" aria-label={properties.physics} className={`${SEGMENTS} grid grid-cols-4`}>
+        {(["none", ...BODY_TYPES] as const).map((type) => (
+          <button
+            key={type}
+            type="button"
+            title={BODY_HINTS[type]}
+            aria-pressed={(body?.type ?? "none") === type}
+            onClick={() => (type === "none" ? editor.updateNode(node.id, { body: null }, `Remove physics from ${node.name}`) : setBody({ type }))}
+            className={`${SEGMENT_BASE} px-1 py-1.5 text-[12px]/none`}
+          >
+            {bodies[type]}
+          </button>
+        ))}
+      </div>
+      {body && (
+        <>
+          <Slider label={properties.friction} value={body.friction} min={0} max={2} step={0.05} onChange={(friction) => setBody({ friction })} {...gesture(editor)} />
+          <Slider label={properties.bounce} value={body.bounce} min={0} max={1} step={0.05} onChange={(bounce) => setBody({ bounce })} {...gesture(editor)} />
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate text-[12.5px]/none font-semibold" title="Things pass through it, and its scripts are told what touched it">
+              {properties.sensor}
+            </span>
+            <Switch label={properties.sensor} on={body.sensor} onChange={(sensor) => setBody({ sensor })} />
+          </div>
+          {body.type === "dynamic" && (
+            <div className="flex items-center gap-1.5">
+              <span className="min-w-0 flex-1 truncate text-[12.5px]/none font-semibold" title="It never tips over, as a character should not">
+                {properties.upright}
+              </span>
+              <Switch label={properties.upright} on={body.lockRotation} onChange={(lockRotation) => setBody({ lockRotation })} />
+            </div>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+const BODY_HINTS: Record<Body["type"] | "none", string> = {
+  none: "Takes no part in physics: things pass through it",
+  static: "Never moves: ground, walls, platforms",
+  dynamic: "Falls, is pushed and collides",
+  kinematic: "Moved only by its script, and pushes other things aside",
+};
+
+/** The scripts an object runs when the game is played. */
+function ScriptsSection({ node }: { node: SceneNode }) {
+  const editor = useEditor();
+  const assets = useEditorState((state) => state.scene.assets);
+  const attached = node.scripts ?? [];
+  const others = Object.values(assets).filter((asset) => asset.type === "script" && !attached.some((use) => use.asset === asset.id));
+  const full = attached.length >= MAX_SCRIPTS;
+  return (
+    <Section title={WORDS.properties.scripts}>
+      {attached.map((use) => {
+        const settings = Object.entries(use.props).map(([key, value]) => `${key}: ${String(value)}`).join(", ");
+        return (
+          <div key={use.asset} className="group flex min-h-[30px] items-center gap-2 rounded-lg bg-inset py-[3px] pr-1 pl-2 text-[13px]/[1.2] font-semibold">
+            <span className="text-dim">
+              <CodeIcon />
+            </span>
+            <button type="button" className="min-w-0 flex-1 truncate text-left hover:text-accent-text" title="Open the script" onClick={() => openScript(use.asset)}>
+              {assets[use.asset]?.name ?? "Missing"}
+              {settings !== "" && <span className="pl-2 font-mono text-[11px] font-medium text-dim">{settings}</span>}
+            </button>
+            <button type="button" aria-label={`Remove ${assets[use.asset]?.name ?? "script"} from ${node.name}`} className="flex size-6 shrink-0 items-center justify-center rounded-md text-dim hover:text-danger" onClick={() => editor.detachScript(node.id, use.asset)}>
+              <CloseIcon size={14} />
+            </button>
+          </div>
+        );
+      })}
+      {!full && (
+        <MenuButton
+          label="Add a script"
+          className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-edge px-2.5 py-[7px] text-[12.5px]/none font-semibold text-dim transition-colors hover:bg-inset hover:text-ink aria-expanded:bg-inset aria-expanded:text-ink"
+          entries={[
+            {
+              label: "New script",
+              icon: <PlusIcon />,
+              onSelect: () => {
+                const id = editor.addScript(node.id);
+                if (id) openScript(id);
+              },
+            },
+            ...(others.length > 0 ? (["separator"] as const) : []),
+            ...others.map((asset) => ({ label: asset.name, icon: <CodeIcon />, onSelect: () => editor.attachScript(node.id, asset.id) })),
+          ]}
+        >
+          <PlusIcon size={14} />
+          Add a script
+        </MenuButton>
+      )}
+    </Section>
   );
 }
 
@@ -216,6 +332,16 @@ function SceneInspector() {
           onChange={(intensity) => editor.updateScene({ environment: { ambient: { ...ambient, intensity } } }, "Change ambient light")}
         />
       </Section>
+      <Section title={WORDS.play.game}>
+        <ScalarRow
+          label={properties.gravity}
+          value={environment.gravity ?? DEFAULT_GRAVITY}
+          step={0.1}
+          min={0}
+          max={100}
+          onChange={(gravity) => editor.updateScene({ environment: { gravity } }, "Change gravity")}
+        />
+      </Section>
       <Shortcuts />
     </div>
   );
@@ -230,6 +356,7 @@ const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Duplicate", `${MOD}D`],
   ["Delete", DELETE],
   ["Undo, redo", `${MOD}Z  ${SHIFT}${MOD}Z`],
+  ["Play, stop", `${MOD}Enter  Esc`],
 ];
 
 function Shortcuts() {

@@ -5,7 +5,7 @@
 //
 // Plain data: no React and no DOM, so the agent can read it too.
 
-import type { Light, PrimitiveShape } from "../engine/scene/doc";
+import type { BodyType, Light, PrimitiveShape } from "../engine/scene/doc";
 import type { Finish } from "./palette";
 import type { Tool } from "./store";
 
@@ -21,6 +21,8 @@ export interface Words {
   readonly group: string;
   /** A model: one imported from a file, or one the agent built. */
   readonly model: string;
+  /** What the game is seen through. */
+  readonly camera: string;
   /** The titles of the parts of the screen. */
   readonly panels: { readonly scene: string; readonly assets: string; readonly add: string; readonly agent: string };
   /** The names of what can be changed in the inspector. */
@@ -40,7 +42,25 @@ export interface Words {
     readonly shadows: string;
     readonly background: string;
     readonly ambient: string;
+    /** How an object takes part in physics when the game is played. */
+    readonly physics: string;
+    readonly friction: string;
+    readonly bounce: string;
+    /** A body that things pass through, and that only notices them. */
+    readonly sensor: string;
+    /** A body that never tips over. */
+    readonly upright: string;
+    readonly scripts: string;
+    readonly gravity: string;
+    /** A camera's angle of view. */
+    readonly fov: string;
   };
+  /** The kinds of body, and the word for having none. */
+  readonly bodies: Record<BodyType | "none", string>;
+  /** A script: code that an object runs while the game is played. */
+  readonly script: string;
+  /** Starting and stopping the game. */
+  readonly play: { readonly start: string; readonly stop: string; readonly again: string; readonly game: string };
   readonly finishes: Record<Finish, string>;
   /** Which way the handles of a tool point. */
   readonly space: { readonly world: string; readonly local: string };
@@ -60,6 +80,7 @@ export const WORDS: Words = {
   lights: { directional: "Sun", point: "Light" },
   group: "Group",
   model: "Model",
+  camera: "Camera",
   panels: { scene: "Scene", assets: "Assets", add: "Add", agent: "Agent" },
   properties: {
     transform: "Transform",
@@ -77,7 +98,18 @@ export const WORDS: Words = {
     shadows: "Shadows",
     background: "Background",
     ambient: "Ambient light",
+    physics: "Physics",
+    friction: "Friction",
+    bounce: "Bounce",
+    sensor: "Pass-through",
+    upright: "Stay upright",
+    scripts: "Scripts",
+    gravity: "Gravity",
+    fov: "View angle",
   },
+  bodies: { none: "None", static: "Fixed", dynamic: "Dynamic", kinematic: "Scripted" },
+  script: "Script",
+  play: { start: "Play", stop: "Stop", again: "Play again", game: "Game" },
   finishes: { matte: "Matte", satin: "Satin", glossy: "Glossy", metal: "Metal" },
   space: { world: "World", local: "Local" },
   snap: "Snap",

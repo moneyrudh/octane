@@ -6,12 +6,12 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { SNAP, type GizmoMode } from "../../engine/render/gizmo";
 import { Viewport } from "../../engine/render/Viewport";
-import { useEditor, useEditorState } from "../hooks";
+import { useEditor, useEditorState, usePlay, usePlayState } from "../hooks";
 import type { Tool } from "../store";
 import { WORDS } from "../words";
-import { BUTTON_BASE, Key, SEGMENT, SEGMENTS, Tip } from "./buttons";
+import { BUTTON, BUTTON_BASE, BUTTON_MAIN, Key, SEGMENT, SEGMENTS, Tip } from "./buttons";
 import { ASSET_DRAG, carriesFiles } from "./files";
-import { CursorIcon, GridIcon, MouseIcon, MoveIcon, RotateIcon, ScaleIcon } from "./icons";
+import { CursorIcon, GridIcon, MouseIcon, MoveIcon, PlayIcon, RotateIcon, ScaleIcon } from "./icons";
 import { Toast } from "./Toast";
 
 const MODES: Record<Tool, GizmoMode | null> = { select: null, move: "translate", rotate: "rotate", scale: "scale" };
@@ -44,6 +44,7 @@ export function ViewportPanel() {
   const viewport = useRef<Viewport | null>(null);
   const [supported] = useState(hasWebGL);
   const [dropping, setDropping] = useState(false);
+  const playing = usePlayState((state) => state.phase !== "stopped");
 
   useEffect(() => {
     const element = host.current;
@@ -109,17 +110,72 @@ export function ViewportPanel() {
           <p className="max-w-xs">This browser cannot show 3D graphics. Turn on hardware acceleration, or try another browser.</p>
         </div>
       )}
-      <Tools />
-      <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
-        <Hint />
-        <Options />
-      </div>
+      {playing ? (
+        <GameOverlay />
+      ) : (
+        <>
+          <Tools />
+          <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 flex flex-wrap items-center justify-between gap-2">
+            <Hint />
+            <Options />
+          </div>
+        </>
+      )}
       {dropping && (
         <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-[14px] border border-dashed border-accent bg-accent/5">
           <span className="rounded-[10px] border border-line bg-panel px-3 py-2 font-semibold shadow-lift">Drop to place in the scene</span>
         </div>
       )}
       <Toast />
+    </div>
+  );
+}
+
+/** What the game puts on the screen: its lines in a corner, its words in the middle, and how to leave. */
+function GameOverlay() {
+  const play = usePlay();
+  const phase = usePlayState((state) => state.phase);
+  const hud = usePlayState((state) => state.hud);
+  const outcome = usePlayState((state) => state.outcome);
+  const over = outcome !== "running";
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 rounded-[2px] ring-2 ring-accent/70 ring-inset">
+      {hud.lines.length > 0 && (
+        <dl className="absolute top-3 left-3 flex flex-col gap-1 rounded-[11px] border border-line bg-panel/90 px-3 py-2 text-[13.5px]/[1.2] font-semibold shadow-lift">
+          {hud.lines.map(([label, value]) => (
+            <div key={label} className="flex items-baseline gap-2">
+              <dt className="text-dim">{label}</dt>
+              <dd className="font-mono text-[13px]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {(hud.message !== null || phase === "starting") && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6">
+          <p className="max-w-[80%] rounded-[14px] border border-line bg-panel/90 px-5 py-3 text-center font-display text-[26px]/[1.15] font-bold shadow-lift">{hud.message ?? "Starting…"}</p>
+          {over && (
+            <div className="pointer-events-auto flex gap-2">
+              <button
+                type="button"
+                className={BUTTON_MAIN}
+                onClick={() => {
+                  play.stop();
+                  void play.start();
+                }}
+              >
+                <PlayIcon size={13} />
+                {WORDS.play.again}
+              </button>
+              <button type="button" className={`${BUTTON} px-3.5 py-[7px]`} onClick={() => play.stop()}>
+                Back to editing
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <p className="absolute bottom-2.5 left-3 flex items-center gap-[7px] rounded-full border border-line bg-chip px-3 py-1.5 text-[12.5px]/[1.25] font-semibold text-dim">
+        Playing. The keys go to the game. <Key>Esc</Key> stops it.
+      </p>
     </div>
   );
 }

@@ -1,11 +1,13 @@
-// The models of the project: files that were imported, and models the agent built. Drag one
-// into the viewport, or double-click it, to place another copy in the scene.
+// What the objects of the project share: models (files that were imported, and models the
+// agent built) and scripts. Drag a model into the viewport, or double-click it, to place
+// another copy in the scene. Double-click a script to read or change it.
 
 import { useEditor, useEditorState, useLibraryVersion } from "../hooks";
 import { WORDS } from "../words";
 import { HEADING } from "./buttons";
 import { ASSET_DRAG, formatSize, importFromDisk } from "./files";
-import { ModelIcon, TrashIcon } from "./icons";
+import { CodeIcon, ModelIcon, TrashIcon } from "./icons";
+import { openScript } from "./ScriptEditor";
 
 export function Assets() {
   const editor = useEditor();
@@ -26,20 +28,20 @@ export function Assets() {
             return (
               <div
                 key={asset.id}
-                draggable
-                title={error ?? "Drag into the scene, or double-click, to place it"}
+                draggable={asset.type !== "script"}
+                title={error ?? (asset.type === "script" ? "Double-click to open it. Add it to an object in the inspector." : "Drag into the scene, or double-click, to place it")}
                 className={`group flex min-h-[30px] items-center gap-2 rounded-lg py-[3px] pr-1 pl-2 text-[13.5px]/[1.2] font-semibold hover:bg-inset ${error ? "text-danger" : ""}`}
                 onDragStart={(event) => {
                   event.dataTransfer.setData(ASSET_DRAG, asset.id);
                   event.dataTransfer.effectAllowed = "copy";
                 }}
-                onDoubleClick={() => editor.placeAsset(asset.id)}
+                onDoubleClick={() => (asset.type === "script" ? openScript(asset.id) : editor.placeAsset(asset.id))}
               >
                 <span className={error ? "" : "text-dim"}>
-                  <ModelIcon />
+                  {asset.type === "script" ? <CodeIcon /> : <ModelIcon />}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{asset.name}</span>
-                <span className="shrink-0 pr-1 font-mono text-[11px] font-medium text-dim group-hover:hidden">{asset.type === "model" ? formatSize(asset.size) : trianglesOf(editor.library.stats(asset.id)?.triangles)}</span>
+                <span className="shrink-0 pr-1 font-mono text-[11px] font-medium text-dim group-hover:hidden">{asset.type === "model" ? formatSize(asset.size) : asset.type === "script" ? WORDS.script.toLowerCase() : trianglesOf(editor.library.stats(asset.id)?.triangles)}</span>
                 <span className="hidden shrink-0 items-center text-[12px] font-medium text-dim group-hover:flex">
                   {uses > 0 ? (
                     <span className="pr-1">{uses === 1 ? "used once" : `used ${uses} times`}</span>

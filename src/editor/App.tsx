@@ -2,12 +2,13 @@
 // the middle with the Add shelf under it, and the inspector and the agent on the right.
 
 import { useEffect } from "react";
-import { useEditor } from "./hooks";
+import { useEditor, usePlay } from "./hooks";
 import { AgentPanel } from "./ui/AgentPanel";
 import { Assets } from "./ui/Assets";
 import { carriesFiles } from "./ui/files";
 import { Inspector } from "./ui/Inspector";
 import { SceneTree } from "./ui/SceneTree";
+import { ScriptEditor } from "./ui/ScriptEditor";
 import { Shelf } from "./ui/Shelf";
 import { useShortcuts } from "./ui/shortcuts";
 import { TopBar } from "./ui/TopBar";
@@ -15,7 +16,7 @@ import { ViewportPanel } from "./ui/ViewportPanel";
 
 export function App() {
   const editor = useEditor();
-  useShortcuts(editor);
+  useShortcuts(editor, usePlay());
 
   // A file dropped anywhere outside the viewport is imported too. Left to itself, the
   // browser would leave the editor and open the file.
@@ -58,6 +59,7 @@ export function App() {
           <AgentPanel />
         </aside>
       </div>
+      <ScriptEditor />
     </div>
   );
 }
