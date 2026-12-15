@@ -14,7 +14,7 @@ The product bar is: a clean UI, a fast agent, and results that are fun to show. 
 - **LLM providers:** called with raw `fetch`. Three adapters: Anthropic, OpenAI-compatible (also covers DeepSeek, OpenRouter, Ollama, Groq), Google Gemini.
 - **Desktop app:** the same web app in a wrapper, later. Electron vs Tauri is undecided.
 
-## Layout (proposed)
+## Layout
 
 ```
 src/
@@ -22,6 +22,10 @@ src/
             in the loop or adapters, so they can be tested headless.
   engine/   scene model, Three.js renderer, Rapier physics, script runtime, play mode
   editor/   React UI: viewport, scene tree, inspector, asset panel, agent side panel
+    agent/  the agent in the editor: its scene tools, its prompt, the scene written out
+            for the model, the session behind the chat panel, model settings. No React.
+  evals/    fixed requests to the agent with checks of the scene they leave behind
+scripts/    `npm run chat` (terminal chat with the core), `npm run eval` (the eval suite)
 ```
 
 ## Core design decisions
@@ -39,6 +43,9 @@ src/
 - **Models are generated as code,** not raw vertex lists: the agent writes programs against a small geometry library (primitives, extrude, mirror, cut). Low-poly is the art style.
 - **Game scripts are JavaScript files attached to objects,** hot-reloaded, and run isolated from the editor with access only to the API we expose.
 - **`ask_user` is a tool.** The agent can ask for a choice (a folder, a font, one of three options) and the UI renders it properly.
+- **The agent is told the scene with every message.** The state of the editor (scene and selection) is attached to each user message, because the user edits by hand between turns. The system prompt never changes, so providers can cache it.
+- **One tool call is one undo step,** applied as a whole or not at all. A call that changes many objects is a single batch command.
+- **Pictures stay in the model's context once sent.** Dropping old ones would edit the history, which breaks provider caching and Anthropic's check on replayed thinking. They are small (768 px) instead.
 - **Approval is required** for anything that reaches outside the scene (local files, network, desktop-only shell access).
 
 ## Look and feel
@@ -63,7 +70,7 @@ src/
 6. **Bot playtester:** the agent presses play and checks the scene works.
 7. **Share and ship:** export a game as a web page, Gemini adapter, fallback chains, desktop wrapper.
 
-A small eval suite (fixed prompts, checked scene outcomes) should exist by the end of step 3 and grow from there.
+The eval suite (fixed prompts, checked scene outcomes) is in `src/evals` and should grow with every step.
 
 Parked ideas: background "characters" (long-running agents with triggers and scoped permissions), model racing, a cost meter per task, video-clip and game-mod skills, Blender import, a remote daemon for cross-device access.
 
@@ -71,5 +78,6 @@ Parked ideas: background "characters" (long-running agents with triggers and sco
 
 - After changes, run the typecheck, linter and tests. Fix all errors and warnings before calling a change done.
 - Write tests for the agent core (event log, adapters, tool parsing, fallbacks). Never make real API calls in tests; use recorded responses.
+- `npm run eval` runs the eval suite against a real model with the user's key, which costs money. Run it only when the user asks. When a case is added or its check changes, give it a right and a wrong script in `src/evals/cases.test.ts`, so the check itself is tested without a model.
 - Never hardcode or log API keys.
 - Keep the agent fast: measure time to first token and avoid blocking the render loop.

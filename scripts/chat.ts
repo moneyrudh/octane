@@ -16,20 +16,17 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import {
-  anthropic,
   calculate,
   defineTool,
   EventLog,
   getTime,
   newSessionId,
-  OPENAI_COMPATIBLE_BASE_URLS,
-  openAICompatible,
   runTurn,
   serializeEvent,
-  type Provider,
   type SessionEvent,
   type StreamDelta,
 } from "../src/agent";
+import { loadEnv, providersFor } from "./providers";
 
 const SYSTEM = [
   "You are the agent inside octane, a 3D game editor. The editor is not connected yet, so for now you can only talk and use the tools you are given.",
@@ -56,27 +53,6 @@ const saveNote = defineTool({
 const dim = (text: string) => `\x1b[2m${text}\x1b[0m`;
 const red = (text: string) => `\x1b[31m${text}\x1b[0m`;
 
-function makeProvider(spec: string): Provider {
-  const colon = spec.indexOf(":");
-  if (colon === -1) throw new Error(`"${spec}" should look like provider:model, e.g. anthropic:claude-opus-5-5`);
-  const name = spec.slice(0, colon);
-  const model = spec.slice(colon + 1);
-
-  if (name === "anthropic") return anthropic({ apiKey: requireKey("ANTHROPIC_API_KEY"), model });
-  if (name === "ollama") return openAICompatible({ id: name, baseUrl: OPENAI_COMPATIBLE_BASE_URLS.ollama, model });
-  if (name === "openai" || name === "deepseek" || name === "openrouter" || name === "groq") {
-    const apiKey = requireKey(`${name.toUpperCase()}_API_KEY`);
-    return openAICompatible({ id: name, baseUrl: OPENAI_COMPATIBLE_BASE_URLS[name], model, apiKey });
-  }
-  throw new Error(`Unknown provider "${name}". Use anthropic, openai, deepseek, openrouter, groq or ollama.`);
-}
-
-function requireKey(variable: string): string {
-  const key = process.env[variable];
-  if (!key) throw new Error(`Set ${variable} in your environment or in a .env file.`);
-  return key;
-}
-
 /** Prints an event from the log. Streamed text is printed separately, as it arrives. */
 function printEvent(event: SessionEvent): void {
   if (event.type === "assistant_message") {
@@ -101,16 +77,11 @@ function printEvent(event: SessionEvent): void {
 }
 
 async function main(): Promise<void> {
-  try {
-    process.loadEnvFile(".env"); // variables already set in the shell win over the file
-  } catch {
-    // No .env file, which is fine.
-  }
+  loadEnv();
   const { values } = parseArgs({
     options: { models: { type: "string" }, resume: { type: "string" } },
   });
-  const chain = (values.models ?? process.env["OCTANE_MODELS"] ?? "anthropic:claude-opus-5-5").split(",");
-  const providers = chain.map((spec) => makeProvider(spec.trim()));
+  const { chain, providers } = providersFor(values.models);
 
   // Load an earlier session, or start a new file. Either way each new event is appended as one line.
   let log = new EventLog();
