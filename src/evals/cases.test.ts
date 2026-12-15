@@ -13,6 +13,7 @@ import { runCase } from "./run";
 const add = (objects: Record<string, unknown>[]) => call("add", "add_objects", { objects });
 const update = (changes: Record<string, unknown>[]) => call("update", "update_objects", { changes });
 const model = (name: string, code: string) => call("model", "create_model", { name, code });
+const script = (name: string, code: string, on: string[]) => call(`script-${name}`, "write_script", { name, code, attach_to: on.map((id) => ({ id })) });
 const done = [text("Done.")];
 /** The program of the table that the "rework" case starts with, read back the way the agent would read it. */
 const TABLE_CODE = await tableCode();
@@ -71,6 +72,30 @@ const SCRIPTS: Record<string, { right: AssistantBlock[][]; wrong: AssistantBlock
   rework: {
     right: [[call("update", "update_model", { asset: "table", code: TABLE_CODE.replace("box(0.06, 0.72, 0.06)", "box(0.18, 0.72, 0.18)") })], done],
     wrong: [[model("Table", TABLE_CODE.replace("box(0.06, 0.72, 0.06)", "box(0.18, 0.72, 0.18)"))], done],
+  },
+  fall: {
+    right: [[update([{ id: "ground", physics: "static" }, { id: "box", physics: "dynamic" }])], done],
+    // With nothing solid under it, it falls for ever.
+    wrong: [[update([{ id: "box", physics: "dynamic" }])], done],
+  },
+  controls: {
+    right: [[script("Player", `function update() { self.velocity.x = input.x * 4; }`, ["box"]), update([{ id: "ground", physics: "static" }, { id: "box", physics: "dynamic", lock_rotation: true, friction: 0 }])], done],
+    wrong: [[script("Player", `function update() { self.velocity.x = 4; }`, ["box"]), update([{ id: "ground", physics: "static" }, { id: "box", physics: "dynamic", lock_rotation: true, friction: 0 }])], done],
+  },
+  finish: {
+    right: [
+      [
+        script("Player", `function update() { self.velocity.x = input.x * 3; } function collide(other) { if (other.name === "Finish") game.win(); }`, ["box"]),
+        update([{ id: "ground", physics: "static" }, { id: "box", physics: "dynamic", lock_rotation: true, friction: 0 }]),
+        add([{ kind: "box", name: "Finish", position: [6, 0.5, 0], scale: [0.5, 1, 3], physics: "static", sensor: true }]),
+      ],
+      done,
+    ],
+    wrong: [[script("Player", `game.win();`, ["box"])], done],
+  },
+  repair: {
+    right: [[call("fix", "write_script", { name: "Jump", asset: "jump", code: `function update() { if (input.pressed("space") && self.grounded) self.velocity.y = 6; }` })], done],
+    wrong: [[text("It should work now.")]],
   },
   cannot: { right: [[text("I can't import files. Drop a .glb file on the editor and I can place it.")]], wrong: [[add([{ kind: "box", name: "Dragon" }])], done] },
 };
