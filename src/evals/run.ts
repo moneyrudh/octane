@@ -1,12 +1,16 @@
 // Runs eval cases: each gets a fresh editor with no browser behind it, the same session the
-// chat panel uses, and the model it is given. There is no 3D view, so `look` tells the agent
-// to check with get_scene instead; what is measured is whether the scene comes out right.
+// chat panel uses, and the model it is given. There is no 3D view, so the agent gets no
+// pictures: `look` tells it to check with get_scene instead, and a model it builds comes
+// back with its measurements only. What is measured is whether the scene comes out right.
 
 import type { Provider, SessionEvent, TurnStatus } from "../agent";
 import { AgentSession } from "../editor/agent/session";
 import { Editor } from "../editor/store";
+import type { BuiltModel } from "../engine/model/build";
+import { makeBuilder } from "../engine/model/builder";
+import { runInNode } from "../engine/model/sandbox.node";
 import { AssetLibrary, MemoryAssetStorage } from "../engine/render/assets";
-import { starterScene } from "../engine/scene/doc";
+import { starterScene, type Scene } from "../engine/scene/doc";
 import type { EvalCase } from "./cases";
 
 export interface CaseResult {
@@ -31,8 +35,8 @@ export interface CaseResult {
 }
 
 export async function runCase(evalCase: EvalCase, providers: Provider[]): Promise<CaseResult> {
-  const editor = new Editor(starterScene(), new AssetLibrary(new MemoryAssetStorage()));
-  evalCase.setup?.(editor);
+  const editor = new Editor(starterScene(), new AssetLibrary(new MemoryAssetStorage(), undefined, makeBuilder(runInNode)));
+  await evalCase.setup?.(editor);
   const before = editor.getState().scene;
   const session = new AgentSession(editor, { providers: () => providers });
 
@@ -51,7 +55,8 @@ export async function runCase(evalCase: EvalCase, providers: Provider[]): Promis
   const events = session.getState().events;
   const status = turn?.status ?? "error";
 
-  const problems = status === "done" ? evalCase.check({ before, scene: editor.getState().scene, events }) : [`the turn ended as "${status}": ${lastNotice(events)}`];
+  const scene = editor.getState().scene;
+  const problems = status === "done" ? evalCase.check({ before, scene, events, models: await builtModels(editor, [before, scene]) }) : [`the turn ended as "${status}": ${lastNotice(events)}`];
   const replies = events.filter((event) => event.type === "assistant_message");
   const results = events.filter((event) => event.type === "tool_result");
   return {
@@ -69,6 +74,17 @@ export async function runCase(evalCase: EvalCase, providers: Provider[]): Promis
     answer: replies.at(-1)?.blocks.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("").trim() ?? "",
     events,
   };
+}
+
+/** The model each program in these scenes builds, by program, so that a check can measure the mesh itself. */
+async function builtModels(editor: Editor, scenes: readonly Scene[]): Promise<Map<string, BuiltModel>> {
+  const models = new Map<string, BuiltModel>();
+  for (const asset of scenes.flatMap((scene) => Object.values(scene.assets))) {
+    if (asset.type !== "code" || models.has(asset.code)) continue;
+    // A program in the scene was built once already, so this does not fail; if it somehow does, the check sees no model.
+    await editor.library.build(asset.code).then((model) => models.set(asset.code, model), () => undefined);
+  }
+  return models;
 }
 
 function lastNotice(events: readonly SessionEvent[]): string {

@@ -12,7 +12,19 @@ import { runCase } from "./run";
 
 const add = (objects: Record<string, unknown>[]) => call("add", "add_objects", { objects });
 const update = (changes: Record<string, unknown>[]) => call("update", "update_objects", { changes });
+const model = (name: string, code: string) => call("model", "create_model", { name, code });
 const done = [text("Done.")];
+/** The program of the table that the "rework" case starts with, read back the way the agent would read it. */
+const TABLE_CODE = await tableCode();
+
+async function tableCode(): Promise<string> {
+  let code = "";
+  const reader = scripted([[call("read", "get_model", { asset: "table" })], done]);
+  const result = await runCase(CASES.find((each) => each.name === "rework")!, [reader.provider]);
+  for (const event of result.events) if (event.type === "tool_result") code = event.content.slice(event.content.indexOf("Its program:\n") + "Its program:\n".length);
+  return code;
+}
+
 
 const tree = (position: number[]) => [
   { kind: "group", id: "tree", name: "Tree", position },
@@ -48,6 +60,18 @@ const SCRIPTS: Record<string, { right: AssistantBlock[][]; wrong: AssistantBlock
     wrong: [[update([{ id: "sun", intensity: 1 }])], done],
   },
   ask: { right: [[askColor], [add(house)], done], wrong: [[add(house)], done] },
+  mug: {
+    right: [[model("Mug", `return group(lathe([[0, 0], [0.4, 0], [0.45, 0.9], [0.4, 0.9], [0.36, 0.08], [0, 0.08]]), tube([[0.42, 0.7, 0], [0.75, 0.5, 0], [0.42, 0.25, 0]], 0.05));`)], done],
+    wrong: [[model("Mug", `return group(cylinder(0.45, 0.9).move(0, 0.45, 0), tube([[0.42, 0.7, 0], [0.75, 0.5, 0], [0.42, 0.25, 0]], 0.05));`)], done],
+  },
+  arch: {
+    right: [[model("Archway", `return subtract(box(3, 3, 0.6).move(0, 1.5, 0), box(1.4, 2.2, 2).move(0, 1.1, 0), cylinder(0.7, 2).rotate(90, 0, 0).move(0, 2.2, 0));`)], done],
+    wrong: [[model("Archway", `return box(3, 3, 0.6).move(0, 1.5, 0);`)], done],
+  },
+  rework: {
+    right: [[call("update", "update_model", { asset: "table", code: TABLE_CODE.replace("box(0.06, 0.72, 0.06)", "box(0.18, 0.72, 0.18)") })], done],
+    wrong: [[model("Table", TABLE_CODE.replace("box(0.06, 0.72, 0.06)", "box(0.18, 0.72, 0.18)"))], done],
+  },
   cannot: { right: [[text("I can't import files. Drop a .glb file on the editor and I can place it.")]], wrong: [[add([{ kind: "box", name: "Dragon" }])], done] },
 };
 

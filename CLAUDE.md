@@ -10,6 +10,7 @@ The product bar is: a clean UI, a fast agent, and results that are fun to show. 
 - **UI:** React + Tailwind. A clean, minimal UI is a hard requirement, not polish for later.
 - **Rendering:** Three.js. It draws on the GPU (WebGL today; its WebGPU renderer is an option later).
 - **Physics:** Rapier (`@dimforge/rapier3d`). Don't write a physics engine.
+- **Joining and cutting shapes:** `three-bvh-csg`. Don't write one. Import it by its full path (`three-bvh-csg/src/index.js`); its default entry for Node loads a second copy of Three.js.
 - **Build/test defaults:** Vite, Vitest. Change these only with a reason.
 - **LLM providers:** called with raw `fetch`. Three adapters: Anthropic, OpenAI-compatible (also covers DeepSeek, OpenRouter, Ollama, Groq), Google Gemini.
 - **Desktop app:** the same web app in a wrapper, later. Electron vs Tauri is undecided.
@@ -21,6 +22,8 @@ src/
   agent/    loop, provider adapters, tools, event log. No React or Three.js imports
             in the loop or adapters, so they can be tested headless.
   engine/   scene model, Three.js renderer, Rapier physics, script runtime, play mode
+    model/  models built by programs: the shapes, joining and cutting, the sandbox that
+            runs a program, and the builder that turns its recorded steps into a mesh
   editor/   React UI: viewport, scene tree, inspector, asset panel, agent side panel
     agent/  the agent in the editor: its scene tools, its prompt, the scene written out
             for the model, the session behind the chat panel, model settings. No React.
@@ -40,7 +43,9 @@ scripts/    `npm run chat` (terminal chat with the core), `npm run eval` (the ev
 - **Fallbacks:** the user sets an ordered model chain. On rate limit, overload or timeout: retry, then move to the next model, at a turn boundary only, and record the switch as an event.
 - **Streaming, cancellation and retries are part of the loop from the start.** The user can interrupt mid-turn or mid-tool-call.
 - **The agent must be able to see and check its work:** viewport screenshots from several angles, scene queries, and (later) a bot player in play mode.
-- **Models are generated as code,** not raw vertex lists: the agent writes programs against a small geometry library (primitives, extrude, mirror, cut). Low-poly is the art style.
+- **Models are generated as code,** not raw vertex lists: the agent writes programs against a small geometry library (primitives, extrude, lathe, tube, hull, mirror, cut). Low-poly is the art style. The program is stored in the scene as an asset; the mesh is built from it and never saved, so the scene stays data and undo covers models too.
+- **A program only records what it asks for.** Each call (`box`, `.move`, `subtract`) writes down a step and returns a token. The run gives back the list of steps as text, and the editor checks every step and builds the geometry itself, under limits on steps, triangles and time. What the agent can call is in `MODEL_API` in `src/engine/model/program.ts`, which is part of the system prompt.
+- **Code we did not write runs in the sandbox, never in the page.** `src/engine/model/sandbox.ts`: a frame with `sandbox="allow-scripts"` (its own origin, so no access to the page, the project or the API key), a content security policy that allows no connections, and a fresh worker per run that is stopped when its time is up. A project opened from someone else brings its programs with it, so this holds for every program, not only the agent's. Game scripts (step 5) must run behind the same walls.
 - **Game scripts are JavaScript files attached to objects,** hot-reloaded, and run isolated from the editor with access only to the API we expose.
 - **`ask_user` is a tool.** The agent can ask for a choice (a folder, a font, one of three options) and the UI renders it properly.
 - **The agent is told the scene with every message.** The state of the editor (scene and selection) is attached to each user message, because the user edits by hand between turns. The system prompt never changes, so providers can cache it.
@@ -79,5 +84,6 @@ Parked ideas: background "characters" (long-running agents with triggers and sco
 - After changes, run the typecheck, linter and tests. Fix all errors and warnings before calling a change done.
 - Write tests for the agent core (event log, adapters, tool parsing, fallbacks). Never make real API calls in tests; use recorded responses.
 - `npm run eval` runs the eval suite against a real model with the user's key, which costs money. Run it only when the user asks. When a case is added or its check changes, give it a right and a wrong script in `src/evals/cases.test.ts`, so the check itself is tested without a model.
+- When the sandbox or what a program can call changes, check in a real browser that a program still cannot reach the network or the page's storage. The unit tests run programs under Node's `vm`, which shows that programs work, not that the walls hold.
 - Never hardcode or log API keys.
 - Keep the agent fast: measure time to first token and avoid blocking the render loop.
