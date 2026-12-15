@@ -1,7 +1,7 @@
 // The scene written out as text for the model: one short line per object. Every line costs
 // tokens on every call, so a line leaves out whatever is at its default.
 
-import { allNodes, findNode, subtree, type Scene, type SceneNode, type Vec3 } from "../../engine/scene/doc";
+import { allNodes, DEFAULT_BODY, findNode, subtree, type Scene, type SceneNode, type Vec3 } from "../../engine/scene/doc";
 import { finishOf } from "../palette";
 import type { Editor } from "../store";
 
@@ -13,6 +13,7 @@ export function kindOf(node: SceneNode): string {
   if (node.mesh?.type === "primitive") return node.mesh.shape;
   if (node.mesh?.type === "model") return "model";
   if (node.light) return node.light.type === "directional" ? "sun" : "light";
+  if (node.camera) return "camera";
   return "group";
 }
 
@@ -28,6 +29,16 @@ export function describeNode(node: SceneNode): string {
     parts.push(`color=${node.material.color}`, finish ? `finish=${finish}` : `roughness=${number(node.material.roughness)} metalness=${number(node.material.metalness)}`);
   }
   if (node.light) parts.push(`color=${node.light.color}`, `intensity=${number(node.light.intensity)}`, `shadows=${node.light.castShadow ? "on" : "off"}`);
+  if (node.camera) parts.push(`fov=${number(node.camera.fov)}`);
+  if (node.body) {
+    const { type, friction, bounce, sensor, lockRotation } = node.body;
+    parts.push(`physics=${type}`);
+    if (friction !== DEFAULT_BODY.friction) parts.push(`friction=${number(friction)}`);
+    if (bounce !== DEFAULT_BODY.bounce) parts.push(`bounce=${number(bounce)}`);
+    if (sensor) parts.push("sensor");
+    if (lockRotation) parts.push("lock_rotation");
+  }
+  if (node.scripts?.length) parts.push(`scripts=[${node.scripts.map((use) => (Object.keys(use.props).length > 0 ? `${use.asset}${JSON.stringify(use.props)}` : use.asset)).join(", ")}]`);
   if (!node.visible) parts.push("hidden");
   return parts.join(" ");
 }
@@ -49,12 +60,15 @@ export function describeScene(scene: Scene): string {
   const { background, ambient } = scene.environment;
   const assets = Object.values(scene.assets);
   const built = assets.filter((asset) => asset.type === "code");
+  const scripts = assets.filter((asset) => asset.type === "script");
+  const gravity = scene.environment.gravity;
   const imported = assets.filter((asset) => asset.type === "model");
   return [
-    `Scene ${JSON.stringify(scene.name)}: background=${background} ambient_color=${ambient.color} ambient_intensity=${number(ambient.intensity)}`,
+    `Scene ${JSON.stringify(scene.name)}: background=${background} ambient_color=${ambient.color} ambient_intensity=${number(ambient.intensity)}${gravity === undefined ? "" : ` gravity=${number(gravity)}`}`,
     "Objects:",
     describeNodes(scene),
     ...(built.length > 0 ? [`Models you built (asset ids): ${built.map((asset) => `${asset.id} (${asset.name})`).join(", ")}`] : []),
+    ...(scripts.length > 0 ? [`Scripts (asset ids): ${scripts.map((asset) => `${asset.id} (${asset.name})`).join(", ")}`] : []),
     ...(imported.length > 0 ? [`Models the user imported (asset ids): ${imported.map((asset) => `${asset.id} (${asset.name})`).join(", ")}`] : []),
   ].join("\n");
 }

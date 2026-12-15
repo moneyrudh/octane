@@ -3,6 +3,7 @@
 // Nothing here touches React or the DOM, so it runs in tests with a scripted model.
 
 import { EventLog, runTurn, type Limits, type Provider, type SessionEvent, type StreamDelta, type TurnResult } from "../../agent";
+import type { PlaySession } from "../play";
 import type { Editor } from "../store";
 import { WORDS } from "../words";
 import { editorState } from "./describe";
@@ -35,6 +36,8 @@ export interface SessionOptions {
   /** An earlier conversation to continue. */
   log?: EventLog;
   limits?: Partial<Limits>;
+  /** Plays the game for the agent's `run_game`. Left out where games cannot be played. */
+  play?: PlaySession;
   /** For tests: replaces the wait between retries. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -100,7 +103,7 @@ export class AgentSession {
       return await runTurn({
         log: this.current,
         providers,
-        tools: sceneTools(this.editor, { ask: (question, signal) => this.ask(question, signal) }),
+        tools: sceneTools(this.editor, { ask: (question, signal) => this.ask(question, signal), play: this.options.play }),
         system: systemPrompt(WORDS),
         userText,
         // The scene as it is at this moment: the user may have edited it by hand since the last turn.

@@ -12,18 +12,23 @@ import { VIEW_NAMES, type ViewName } from "../../engine/render/shots";
 import { applyCommand, type Command, type NodePatch } from "../../engine/scene/commands";
 import {
   allNodes,
+  BODY_TYPES,
   childrenOf,
   ColorSchema,
   copySubtree,
+  DEFAULT_BODY,
+  DEFAULT_CAMERA,
   DEFAULT_MATERIAL,
   findAsset,
   findNode,
   IdSchema,
   makeNode,
+  MAX_SCRIPTS,
   newId,
   PRIMITIVE_SHAPES,
   topLevelOnly,
   uniqueName,
+  type Body,
   type Material,
   type PrimitiveShape,
   type Scene,
@@ -32,9 +37,11 @@ import {
 } from "../../engine/scene/doc";
 import { reparentTransform, round } from "../../engine/scene/math";
 import { FINISH_ORDER, FINISHES, LIGHT_COLORS, newMaterial } from "../palette";
+import type { PlaySession } from "../play";
 import type { Editor } from "../store";
 import { WORDS } from "../words";
 import { describeNodes, describeScene, kindOf } from "./describe";
+import { behaviourTools } from "./behaviour";
 import { modelTools } from "./models";
 
 /** A question the agent puts to the user, with a few answers to pick from. */
@@ -51,10 +58,12 @@ export type AskFn = (question: Question, signal: AbortSignal) => Promise<string>
 export interface ToolHost {
   /** Left out where there is nobody to ask, as in an automated run. */
   ask?: AskFn;
+  /** Plays the game for the agent. Left out where games cannot be played. */
+  play?: Pick<PlaySession, "test" | "check">;
 }
 
 /** What `kind` an object can be. The shapes come first. */
-export const KINDS = [...PRIMITIVE_SHAPES, "sun", "light", "group", "model"] as const;
+export const KINDS = [...PRIMITIVE_SHAPES, "sun", "light", "group", "model", "camera"] as const;
 
 // A fixed-length array and not a tuple: the JSON Schema of a tuple uses a keyword that
 // several model providers reject.
@@ -73,6 +82,21 @@ const lookFields = {
   shadows: z.boolean().optional().describe("Whether a sun or a light casts shadows."),
 };
 
+/** How an object behaves when the game is played. Each is left as it is when not given. */
+const playFields = {
+  physics: z.enum(["none", ...BODY_TYPES]).optional().describe('Gives the object a body, so that it takes part in physics: "static" never moves, "dynamic" falls and collides, "kinematic" is moved by its script. "none" takes the body away.'),
+  friction: z.number().min(0).max(2).optional().describe("For a body. 0 slides like ice, 1 grips. Left out: 0.6."),
+  bounce: z.number().min(0).max(1).optional().describe("For a body. 0 lands dead, 1 bounces back as high as it fell. Left out: 0."),
+  sensor: z.boolean().optional().describe("For a body. true lets things pass through it; it only reports what touches it."),
+  lock_rotation: z.boolean().optional().describe("For a dynamic body. true keeps it upright, as a character should be."),
+  scripts: z
+    .array(z.strictObject({ asset: IdSchema.describe("The asset id of a script, from write_script."), props: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional().describe("Settings for this object, which the script reads as `props`.") }))
+    .max(MAX_SCRIPTS)
+    .optional()
+    .describe("The scripts the object runs, as the whole list. An empty list takes them all away."),
+  fov: z.number().min(10).max(120).optional().describe("For a camera: its vertical angle of view in degrees. Left out: 55."),
+};
+
 const AddSpec = z.strictObject({
   kind: z.enum(KINDS),
   id: IdSchema.optional().describe("Choose one only when a later object in this call names it as `parent`. Otherwise leave it out and one is made."),
@@ -82,6 +106,7 @@ const AddSpec = z.strictObject({
   rotation: vec3("[x, y, z] in degrees."),
   scale: vec3("[x, y, z]. A shape is 1 unit across at scale 1, so this is its size."),
   ...lookFields,
+  ...playFields,
   asset: IdSchema.optional().describe('Only for kind "model": the asset id of a model you built or the user imported.'),
 });
 
@@ -95,6 +120,7 @@ const ChangeSpec = z.strictObject({
   shape: z.enum(PRIMITIVE_SHAPES).optional().describe("Turns a shape into another shape."),
   parent: IdSchema.nullable().optional().describe("Moves it inside this group, or to the top level with null. It stays where it is in the scene."),
   ...lookFields,
+  ...playFields,
 });
 
 const CopySpec = z.strictObject({
@@ -108,6 +134,7 @@ const CopySpec = z.strictObject({
 type AddSpec = z.infer<typeof AddSpec>;
 type ChangeSpec = z.infer<typeof ChangeSpec>;
 type Look = Pick<AddSpec, keyof typeof lookFields>;
+type Play = Pick<AddSpec, keyof typeof playFields>;
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
 const isShape = (kind: string): kind is PrimitiveShape => (PRIMITIVE_SHAPES as readonly string[]).includes(kind);
@@ -135,7 +162,7 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
   const addObjects = defineTool({
     name: "add_objects",
     description:
-      "Adds objects to the scene: shapes (box, sphere, cylinder, cone, torus, plane), a sun, a light, a group to hold other objects, or another copy of a model that is already in the project. " +
+      "Adds objects to the scene: shapes (box, sphere, cylinder, cone, torus, plane), a sun, a light, a group to hold other objects, a camera for the game to be seen through, or another copy of a model that is already in the project. " +
       "Add everything you need in one call. To build something out of parts, add a group first with an id you choose, then its parts with that id as `parent`. " +
       "All of it is added, or none of it if one object is wrong. Answers with the objects as added, ids included.",
     input: z.strictObject({ objects: z.array(AddSpec).min(1).max(60) }),
@@ -166,7 +193,7 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
   const updateObjects = defineTool({
     name: "update_objects",
     description:
-      "Changes objects that are in the scene: name, position, rotation, scale, look, whether they are hidden, and which group they are in. " +
+      "Changes objects that are in the scene: name, position, rotation, scale, look, whether they are hidden, which group they are in, their body for physics and the scripts they run. " +
       "Give only the fields to change. Make every change you need in one call; all of them are applied, or none if one is wrong.",
     input: z.strictObject({ changes: z.array(ChangeSpec).min(1).max(100) }),
     run: ({ changes }) => {
@@ -233,12 +260,13 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
 
   const setScene = defineTool({
     name: "set_scene",
-    description: "Changes the scene as a whole: its name, the background color behind everything, and the ambient light that reaches every surface. Give only the fields to change.",
+    description: "Changes the scene as a whole: its name, the background color behind everything, the ambient light that reaches every surface, and the gravity of the game. Give only the fields to change.",
     input: z.strictObject({
       name: nameField,
       background: ColorSchema.optional().describe('The color of the sky behind the scene, like "#1b1d22".'),
       ambient_color: ColorSchema.optional(),
       ambient_intensity: z.number().min(0).optional().describe("About 0.9 by day. Lower it for dusk or night."),
+      gravity: z.number().min(0).max(100).optional().describe("How hard things are pulled down when the game is played. 9.81 is Earth's; 0 is space."),
     }),
     run: (input) => {
       const { ambient } = sceneNow().environment;
@@ -247,6 +275,7 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
         ...((input.ambient_color !== undefined || input.ambient_intensity !== undefined) && {
           ambient: { color: (input.ambient_color ?? ambient.color).toLowerCase(), intensity: input.ambient_intensity ?? ambient.intensity },
         }),
+        ...(input.gravity !== undefined && { gravity: input.gravity }),
       };
       const patch = { ...(input.name !== undefined && { name: input.name }), ...(Object.keys(environment).length > 0 && { environment }) };
       if (Object.keys(patch).length === 0) throw new Error("Nothing to change: give at least one field.");
@@ -305,7 +334,7 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
     },
   });
 
-  return [getScene, addObjects, updateObjects, removeObjects, duplicateObjects, setScene, ...modelTools(editor), look, askUser];
+  return [getScene, addObjects, updateObjects, removeObjects, duplicateObjects, setScene, ...modelTools(editor), ...behaviourTools(editor, host), look, askUser];
 }
 
 // ---------------------------------------------------------------------------
@@ -329,18 +358,21 @@ function newNode(editor: Editor, scene: Scene, spec: AddSpec, spot: Vec3): Scene
     transform: { position: at(height), rotation: rotation ?? defaultRotation, scale },
   });
 
+  checkPlay(kind, spec);
+  const behaviour = { ...behaviourOf(undefined, spec), ...(spec.scripts?.length && { scripts: scriptsOf(spec.scripts) }) };
   if (isShape(kind)) {
-    return makeNode({ ...node(WORDS.shapes[kind], primitiveBase(kind) * Math.abs(scale[1])), mesh: { type: "primitive", shape: kind }, material: material(newMaterial(kind), spec) });
+    return makeNode({ ...node(WORDS.shapes[kind], primitiveBase(kind) * Math.abs(scale[1])), mesh: { type: "primitive", shape: kind }, material: material(newMaterial(kind), spec), ...behaviour });
   }
+  if (kind === "camera") return makeNode({ ...node(WORDS.camera, 3), camera: { fov: spec.fov ?? DEFAULT_CAMERA.fov }, ...behaviour });
   if (kind === "sun") {
     const light = { type: "directional", color: (spec.color ?? LIGHT_COLORS.directional).toLowerCase(), intensity: spec.intensity ?? 2, castShadow: spec.shadows ?? true } as const;
-    return makeNode({ ...node(WORDS.lights.directional, 5, [-50, 30, 0]), light });
+    return makeNode({ ...node(WORDS.lights.directional, 5, [-50, 30, 0]), light, ...behaviour });
   }
   if (kind === "light") {
     const light = { type: "point", color: (spec.color ?? LIGHT_COLORS.point).toLowerCase(), intensity: spec.intensity ?? 12, castShadow: spec.shadows ?? false } as const;
-    return makeNode({ ...node(WORDS.lights.point, 2), light });
+    return makeNode({ ...node(WORDS.lights.point, 2), light, ...behaviour });
   }
-  if (kind === "group") return makeNode(node(WORDS.group, 0));
+  if (kind === "group") return makeNode({ ...node(WORDS.group, 0), ...behaviour });
 
   const asset = spec.asset === undefined ? undefined : findAsset(scene, spec.asset);
   if (!asset) {
@@ -350,7 +382,7 @@ function newNode(editor: Editor, scene: Scene, spec: AddSpec, spot: Vec3): Scene
   // Many models have their origin at their centre. Lift those so they stand on the ground.
   const lowest = editor.library.bounds(asset.id)?.min.y ?? 0;
   const name = asset.type === "model" ? asset.name.replace(/\.[^.]+$/, "") : asset.name;
-  return makeNode({ ...node(name.slice(0, 90) || WORDS.model, lowest < 0 ? -lowest * Math.abs(scale[1]) : 0), mesh: { type: "model", asset: asset.id } });
+  return makeNode({ ...node(name.slice(0, 90) || WORDS.model, lowest < 0 ? -lowest * Math.abs(scale[1]) : 0), mesh: { type: "model", asset: asset.id }, ...behaviour });
 }
 
 /** The commands for one entry of `update_objects`, against the scene as the earlier entries left it. */
@@ -390,6 +422,15 @@ function changeCommands(scene: Scene, change: ChangeSpec): Command[] {
       ...(change.shadows !== undefined && { castShadow: change.shadows }),
     };
   }
+  checkPlay(kind, change);
+  if (change.physics === "none") patch.body = null;
+  else if (change.physics !== undefined || (node.body && (change.friction !== undefined || change.bounce !== undefined || change.sensor !== undefined || change.lock_rotation !== undefined))) {
+    patch.body = behaviourOf(node.body, change).body!;
+  } else if (change.friction !== undefined || change.bounce !== undefined || change.sensor !== undefined || change.lock_rotation !== undefined) {
+    throw new Error("friction, bounce, sensor and lock_rotation are for an object with a body. Give it one with `physics`.");
+  }
+  if (change.scripts !== undefined) patch.scripts = scriptsOf(change.scripts);
+  if (change.fov !== undefined) patch.camera = { fov: change.fov };
   if (Object.keys(patch).length > 0) commands.push({ type: "update_node", id: node.id, patch });
   if (commands.length === 0) throw new Error("Nothing to change: give at least one field besides `id`.");
   return commands;
@@ -402,6 +443,31 @@ function material(base: Material, look: Look): Material {
     roughness: look.roughness ?? named?.roughness ?? base.roughness,
     metalness: look.metalness ?? named?.metalness ?? base.metalness,
   };
+}
+
+/** The body an object should have, from what it has and what was asked. Nothing if it has none and none was asked for. */
+function behaviourOf(now: Body | undefined, play: Play): { body?: Body } {
+  if (play.physics === "none" || (play.physics === undefined && !now)) return {};
+  const base = now ?? DEFAULT_BODY;
+  return {
+    body: {
+      type: play.physics ?? base.type,
+      friction: play.friction ?? base.friction,
+      bounce: play.bounce ?? base.bounce,
+      sensor: play.sensor ?? base.sensor,
+      lockRotation: play.lock_rotation ?? base.lockRotation,
+    },
+  };
+}
+
+function scriptsOf(scripts: NonNullable<Play["scripts"]>): { asset: string; props: Record<string, number | string | boolean> }[] {
+  return scripts.map((use) => ({ asset: use.asset, props: use.props ?? {} }));
+}
+
+/** Refuses fields about the game that mean nothing for this kind of object. */
+function checkPlay(kind: string, play: Play): void {
+  if (play.fov !== undefined && kind !== "camera") throw new Error(`fov is for a camera, and this is a ${kind}.`);
+  if (play.physics !== undefined && play.physics !== "none" && (isLight(kind) || kind === "camera")) throw new Error(`A ${kind} draws nothing, so it cannot have a body. Put it inside a group that has one.`);
 }
 
 /** Refuses look fields that mean nothing for this kind of object, saying what would work instead. */
