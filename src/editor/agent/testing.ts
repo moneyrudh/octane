@@ -1,0 +1,74 @@
+// Helpers shared by the tests of the agent in the editor. Not part of the app.
+
+import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from "three";
+import { EMPTY_USAGE, type AssistantBlock, type ModelRequest, type ModelResponse, type Provider } from "../../agent";
+import { executeToolCall, type ToolOutcome } from "../../agent/tools";
+import { AssetLibrary, MemoryAssetStorage } from "../../engine/render/assets";
+import type { Shot, ViewName } from "../../engine/render/shots";
+import { starterScene, type Scene, type Vec3 } from "../../engine/scene/doc";
+import { Editor, type ViewLink } from "../store";
+import { sceneTools, type ToolHost } from "./tools";
+
+/** Stands in for the glTF parser: any bytes become a box one unit across, centred on its origin. */
+const fakeParse = (): Promise<Object3D> => Promise.resolve(new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial()));
+
+/** A 3D view that records what it was asked for and hands back a one-pixel picture for each view. */
+export class FakeView implements ViewLink {
+  revealed: (readonly string[])[] = [];
+  captured: { views: readonly ViewName[]; ids: readonly string[] }[] = [];
+  ground: Vec3 = [0, 0, 0];
+  focus(): void {}
+  reveal(ids: readonly string[]): void {
+    this.revealed.push(ids);
+  }
+  groundPoint(): Vec3 {
+    return this.ground;
+  }
+  capture(views: readonly ViewName[], ids: readonly string[] = []): Shot[] {
+    this.captured.push({ views, ids });
+    return views.map((view) => ({ view, mediaType: "image/jpeg", data: "AAAA", eye: [1, 2, 3], target: [0, 0, 0] }));
+  }
+}
+
+/** An editor with no browser behind it, and the agent's tools for it. */
+export function agentSetUp(options: { scene?: Scene; view?: boolean; host?: ToolHost } = {}) {
+  const editor = new Editor(options.scene ?? starterScene(), new AssetLibrary(new MemoryAssetStorage(), fakeParse));
+  const view = new FakeView();
+  if (options.view !== false) editor.attachView(view);
+  const tools = new Map(sceneTools(editor, options.host).map((tool) => [tool.name, tool]));
+  /** Makes one tool call the way the loop does: the arguments are checked against the tool's schema first. */
+  const call = (name: string, input: Record<string, unknown>, signal = new AbortController().signal): Promise<ToolOutcome> =>
+    executeToolCall({ type: "tool_call", id: "call", name, input }, { tools, signal });
+  return { editor, view, call, scene: () => editor.getState().scene };
+}
+
+/** One reply of a scripted model: its blocks, or a function, to hold the reply back until the test lets it go. */
+export type Step = AssistantBlock[] | ((signal: AbortSignal) => Promise<AssistantBlock[]>);
+
+/**
+ * A stand-in for a model: it plays back a fixed list of replies, one per call, and remembers
+ * what it was sent. No network is involved.
+ */
+export function scripted(steps: Step[]): { provider: Provider; requests: ModelRequest[] } {
+  const requests: ModelRequest[] = [];
+  let calls = 0;
+  const provider: Provider = {
+    id: "fake",
+    model: "model-a",
+    async stream(request, onDelta, signal): Promise<ModelResponse> {
+      requests.push(structuredClone(request));
+      const step = steps[calls++];
+      if (step === undefined) throw new Error("the model was called more times than the test scripted");
+      const blocks = typeof step === "function" ? await step(signal) : step;
+      for (const block of blocks) {
+        if (block.type === "text") onDelta({ type: "text", text: block.text });
+        if (block.type === "tool_call") onDelta({ type: "tool_call_started", id: block.id, name: block.name });
+      }
+      return { blocks, stopReason: blocks.some((block) => block.type === "tool_call") ? "tool_calls" : "end", usage: EMPTY_USAGE };
+    },
+  };
+  return { provider, requests };
+}
+
+export const text = (value: string): AssistantBlock => ({ type: "text", text: value });
+export const call = (id: string, name: string, input: Record<string, unknown> = {}): AssistantBlock => ({ type: "tool_call", id, name, input });

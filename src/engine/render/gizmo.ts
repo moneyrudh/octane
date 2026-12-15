@@ -110,6 +110,15 @@ export class TransformGizmo {
     this.place();
   }
 
+  /** Hides the handles, for a picture of the scene alone. Call what it returns to put them back as they were. */
+  hide(): () => void {
+    const shown = this.helper.visible;
+    this.helper.visible = false;
+    return () => {
+      this.helper.visible = shown;
+    };
+  }
+
   dispose(): void {
     this.controls.detach();
     this.controls.dispose();

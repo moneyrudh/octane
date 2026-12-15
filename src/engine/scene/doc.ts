@@ -18,7 +18,7 @@ export const SCENE_VERSION = 1;
 export const IdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, "must be 1-64 letters, digits, _ or -");
 
 const Vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
-const ColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a color like "#ff8800"');
+export const ColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a color like "#ff8800"');
 
 export const TransformSchema = z.strictObject({
   position: Vec3Schema,
