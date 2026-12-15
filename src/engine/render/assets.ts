@@ -133,6 +133,8 @@ export class AssetLibrary implements ModelSource {
    */
   load(assets: Iterable<Asset>): void {
     for (const asset of assets) {
+      // A script draws nothing, so there is nothing to make ready for it.
+      if (asset.type === "script") continue;
       if (asset.type === "code") {
         if (this.built.get(asset.id)?.code === asset.code) this.wanted.delete(asset.id);
         else if (this.wanted.get(asset.id) !== asset.code) void this.rebuild(asset.id, asset.name, asset.code);

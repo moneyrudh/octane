@@ -52,6 +52,14 @@ describe("models made by programs", () => {
     expect(library.bounds("mug")?.max.x).toBe(4.5);
   });
 
+  it("leaves scripts alone: they are not models", async () => {
+    const library = new AssetLibrary(new MemoryAssetStorage());
+    library.load([{ id: "coin", name: "Coin", type: "script", code: "function update() {}" }]);
+    await tick();
+    expect(library.error("coin")).toBeUndefined();
+    expect(library.version).toBe(0);
+  });
+
   it("reports a program that cannot be built, and one that there is nothing to build with", async () => {
     const broken = new AssetLibrary(new MemoryAssetStorage(), undefined, () => Promise.reject(new ModelError("b is not defined")));
     broken.load([mug("return b;")]);

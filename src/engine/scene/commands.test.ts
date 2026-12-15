@@ -146,7 +146,7 @@ describe("update_node", () => {
     ["a field that does not exist", { type: "update_node", id: "box", patch: { colour: "red" } as never }, /Invalid command/],
     ["a color that is not hex", { type: "update_node", id: "box", patch: { material: { color: "red", roughness: 1, metalness: 0 } } }, /color like "#ff8800"/],
     ["an empty name", { type: "update_node", id: "box", patch: { name: "" } }, /Invalid command/],
-    ["an asset that does not exist", { type: "update_node", id: "box", patch: { mesh: { type: "model", asset: "rock" } } }, /no asset with the ID "rock"/],
+    ["an asset that does not exist", { type: "update_node", id: "box", patch: { mesh: { type: "model", asset: "rock" } } }, /uses the asset "rock", which does not exist/],
     ["a node that does not exist", { type: "update_node", id: "nope", patch: { name: "X" } }, /no node with the ID "nope"/],
   ])("refuses %s", (_name, command, expected) => {
     expect(() => applyCommand(scene, command)).toThrow(expected);
