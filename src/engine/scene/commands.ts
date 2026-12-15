@@ -9,19 +9,25 @@
 import { z } from "zod";
 import {
   AssetSchema,
+  BodySchema,
+  CameraSchema,
   EnvironmentSchema,
   IdSchema,
   LightSchema,
   MAX_MODEL_CODE,
+  MAX_SCRIPTS,
   MaterialSchema,
   MeshSchema,
   NodeSchema,
+  ScriptUseSchema,
   TransformSchema,
+  assetProblems,
   childrenOf,
   findAsset,
   findNode,
   isSelfOrAncestor,
   subtree,
+  usersOf,
   type Asset,
   type DeepReadonly,
   type Scene,
@@ -39,13 +45,18 @@ export const NodePatchSchema = z
     mesh: MeshSchema.nullable(),
     material: MaterialSchema.nullable(),
     light: LightSchema.nullable(),
+    body: BodySchema.nullable(),
+    /** The whole list. `null` or an empty list removes every script. */
+    scripts: z.array(ScriptUseSchema).max(MAX_SCRIPTS).nullable(),
+    camera: CameraSchema.nullable(),
   })
   .partial();
 
 export const ScenePatchSchema = z
   .strictObject({
     name: z.string().min(1).max(100),
-    environment: EnvironmentSchema.partial(),
+    /** `gravity: null` goes back to the default. */
+    environment: EnvironmentSchema.partial().extend({ gravity: EnvironmentSchema.shape.gravity.nullable() }),
   })
   .partial();
 
@@ -73,7 +84,7 @@ export type Command =
   | { readonly type: "move_node"; readonly id: string; readonly parent: string | null; readonly index?: number }
   | { readonly type: "update_node"; readonly id: string; readonly patch: NodePatch }
   | { readonly type: "add_asset"; readonly asset: Asset }
-  /** Renames an asset, or replaces the program of one that is made by a program. Every node that draws it follows. */
+  /** Renames an asset, or replaces the code of a script or of a model made by a program. Every node that uses it follows. */
   | { readonly type: "update_asset"; readonly id: string; readonly patch: AssetPatch }
   /** Fails while any node still uses the asset. */
   | { readonly type: "remove_asset"; readonly id: string }
@@ -277,9 +288,8 @@ function insertNodes(draft: Draft, command: Extract<Command, { type: "insert_nod
   for (const node of command.nodes) {
     if (incoming.has(node.id)) throw new CommandError(`The ID "${node.id}" appears twice in the nodes to add.`);
     if (findNode(scene, node.id)) throw new CommandError(`A node with the ID "${node.id}" already exists. Choose another ID.`);
-    if (node.mesh?.type === "model" && !findAsset(scene, node.mesh.asset)) {
-      throw new CommandError(`"${node.id}" uses the asset "${node.mesh.asset}", which does not exist.`);
-    }
+    const problem = assetProblems(scene, node)[0];
+    if (problem) throw new CommandError(`${problem}.`);
     incoming.set(node.id, node);
   }
 
@@ -372,21 +382,24 @@ function updateNode(draft: Draft, id: string, patch: NodePatch): Command {
     }
     undo.transform = before;
   }
-  if (patch.mesh?.type === "model" && !findAsset(draft.now, patch.mesh.asset)) {
-    throw new CommandError(`There is no asset with the ID "${patch.mesh.asset}".`);
-  }
-  for (const part of ["mesh", "material", "light"] as const) {
-    const value = patch[part];
+  for (const part of ["mesh", "material", "light", "body", "scripts", "camera"] as const) {
+    // No scripts is written as no list at all, so that a node is the same whichever way it got there.
+    const value = part === "scripts" && patch.scripts?.length === 0 ? null : patch[part];
     if (value === undefined) continue;
-    // TypeScript cannot follow which component `part` names, so the three are spelled out.
+    // TypeScript cannot follow which component `part` names, so each is spelled out.
     if (part === "mesh") undo.mesh = node.mesh ?? null;
     if (part === "material") undo.material = node.material ?? null;
     if (part === "light") undo.light = node.light ?? null;
+    if (part === "body") undo.body = node.body ?? null;
+    if (part === "scripts") undo.scripts = node.scripts ?? null;
+    if (part === "camera") undo.camera = node.camera ?? null;
     if (same(value, node[part] ?? null)) continue;
     changed = true;
     if (value === null) delete next[part];
     else Object.assign(next, { [part]: value });
   }
+  const problem = changed ? assetProblems(draft.now, next)[0] : undefined;
+  if (problem) throw new CommandError(`${problem}.`);
 
   if (changed) draft.putNode(next);
   return { type: "update_node", id, patch: undo };
@@ -401,14 +414,14 @@ function addAsset(draft: Draft, asset: Asset): Command {
 function updateAsset(draft: Draft, id: string, patch: AssetPatch): Command {
   const asset = findAsset(draft.now, id);
   if (!asset) throw new CommandError(`There is no asset with the ID "${id}".`);
-  if (patch.code !== undefined && asset.type !== "code") throw new CommandError(`"${asset.name}" is an imported file, not a model made by a program, so it has no program to change.`);
+  if (patch.code !== undefined && asset.type === "model") throw new CommandError(`"${asset.name}" is an imported file, so it has no code to change.`);
   const before: { name?: string; code?: string } = {};
   let next = asset;
   if (patch.name !== undefined && patch.name !== asset.name) {
     before.name = asset.name;
     next = { ...next, name: patch.name };
   }
-  if (patch.code !== undefined && next.type === "code" && patch.code !== next.code) {
+  if (patch.code !== undefined && next.type !== "model" && patch.code !== next.code) {
     before.code = next.code;
     next = { ...next, code: patch.code };
   }
@@ -419,7 +432,7 @@ function updateAsset(draft: Draft, id: string, patch: AssetPatch): Command {
 function removeAsset(draft: Draft, id: string): Command {
   const asset = findAsset(draft.now, id);
   if (!asset) throw new CommandError(`There is no asset with the ID "${id}".`);
-  const users = Object.values(draft.now.nodes).filter((node) => node.mesh?.type === "model" && node.mesh.asset === id);
+  const users = usersOf(draft.now, id).map((user) => findNode(draft.now, user)!);
   if (users.length > 0) {
     const names = users.slice(0, 3).map((node) => `"${node.name}"`).join(", ");
     throw new CommandError(`"${asset.name}" is still used by ${names}${users.length > 3 ? ` and ${users.length - 3} more` : ""}. Remove those first.`);
@@ -445,6 +458,12 @@ function updateScene(draft: Draft, patch: ScenePatch): Command {
     if (patch.environment.ambient !== undefined) {
       before.ambient = environment.ambient;
       if (!same(patch.environment.ambient, environment.ambient)) environment = { ...environment, ambient: patch.environment.ambient };
+    }
+    if (patch.environment.gravity !== undefined) {
+      before.gravity = environment.gravity ?? null;
+      if (patch.environment.gravity !== (environment.gravity ?? null)) {
+        environment = { background: environment.background, ambient: environment.ambient, ...(patch.environment.gravity !== null && { gravity: patch.environment.gravity }) };
+      }
     }
     undo.environment = before;
     if (environment !== scene.environment) draft.set("environment", environment);

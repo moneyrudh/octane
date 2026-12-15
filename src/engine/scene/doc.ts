@@ -27,6 +27,8 @@ export const TransformSchema = z.strictObject({
   scale: Vec3Schema,
 });
 
+export const BODY_TYPES = ["static", "dynamic", "kinematic"] as const;
+
 export const PRIMITIVE_SHAPES = ["box", "sphere", "cylinder", "cone", "torus", "plane"] as const;
 
 /** What a node draws. Every primitive fits in a 1 x 1 x 1 box; size comes from the node's scale. */
@@ -51,6 +53,42 @@ export const LightSchema = z.strictObject({
   castShadow: z.boolean(),
 });
 
+/**
+ * Makes a node take part in physics while the game is played. Its solid form is worked out
+ * from what the node and the nodes inside it draw.
+ */
+export const BodySchema = z.strictObject({
+  /**
+   * - "static" never moves: ground, walls.
+   * - "dynamic" is moved by gravity, pushes and collisions.
+   * - "kinematic" is moved only by its script and pushes dynamic bodies out of its way: lifts, doors.
+   */
+  type: z.enum(BODY_TYPES),
+  /** 0 slides like ice, 1 grips. */
+  friction: z.number().min(0).max(2),
+  /** 0 lands dead, 1 bounces back as high as it fell. */
+  bounce: z.number().min(0).max(1),
+  /** A sensor is passed through and only reports what touches it: a coin, a finish line. */
+  sensor: z.boolean(),
+  /** Keeps a dynamic body upright: a character that should not tip over. */
+  lockRotation: z.boolean(),
+});
+
+/** A script attached to a node, with the settings this node gives it. `asset` is a key in the document's `assets`. */
+export const ScriptUseSchema = z.strictObject({
+  asset: IdSchema,
+  props: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,31}$/), z.union([z.number(), z.string().max(200), z.boolean()])),
+});
+
+/** The view the game is played through. It looks along the node's forward (-Z) axis. The first one in the scene is used. */
+export const CameraSchema = z.strictObject({
+  /** The vertical angle of view, in degrees. */
+  fov: z.number().min(10).max(120),
+});
+
+/** The most scripts one node may carry. */
+export const MAX_SCRIPTS = 8;
+
 export const NodeSchema = z.strictObject({
   id: IdSchema,
   name: z.string().min(1).max(100),
@@ -65,18 +103,27 @@ export const NodeSchema = z.strictObject({
   mesh: MeshSchema.optional(),
   material: MaterialSchema.optional(),
   light: LightSchema.optional(),
+  body: BodySchema.optional(),
+  /** Run in order while the game is played. */
+  scripts: z.array(ScriptUseSchema).max(MAX_SCRIPTS).optional(),
+  camera: CameraSchema.optional(),
 });
+
+/** The longest script a document may hold, in characters. */
+export const MAX_SCRIPT_CODE = 20_000;
 
 /** The longest model program a document may hold, in characters. */
 export const MAX_MODEL_CODE = 20_000;
 
 /**
- * Something a node can draw that is more than a built-in shape. There are two kinds:
+ * Something the nodes of a document share. Two kinds are drawn, and one is run:
  *
  * - "model": an imported file. The bytes are kept outside the document (see render/assets.ts),
  *   so the document stays small enough to copy, diff and send to a model.
  * - "code": a model made by a program (see engine/model). The program is the asset; the mesh
  *   is built from it whenever it is needed and is never stored.
+ * - "script": JavaScript that gives a node its behaviour while the game is played (see
+ *   engine/play). Nodes attach it through their `scripts`.
  */
 export const AssetSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -93,12 +140,20 @@ export const AssetSchema = z.discriminatedUnion("type", [
     type: z.literal("code"),
     code: z.string().min(1).max(MAX_MODEL_CODE),
   }),
+  z.strictObject({
+    id: IdSchema,
+    name: z.string().min(1).max(200),
+    type: z.literal("script"),
+    code: z.string().min(1).max(MAX_SCRIPT_CODE),
+  }),
 ]);
 
 export const EnvironmentSchema = z.strictObject({
   background: ColorSchema,
   /** Light that reaches every surface, so nothing is fully black. */
   ambient: z.strictObject({ color: ColorSchema, intensity: z.number().min(0) }),
+  /** How hard things are pulled down while the game is played. Left out, it is `DEFAULT_GRAVITY`. 0 is space. */
+  gravity: z.number().min(0).max(100).optional(),
 });
 
 export const SceneSchema = z.strictObject({
@@ -124,6 +179,10 @@ export type PrimitiveShape = (typeof PRIMITIVE_SHAPES)[number];
 export type MeshComponent = DeepReadonly<z.infer<typeof MeshSchema>>;
 export type Material = DeepReadonly<z.infer<typeof MaterialSchema>>;
 export type Light = DeepReadonly<z.infer<typeof LightSchema>>;
+export type BodyType = (typeof BODY_TYPES)[number];
+export type Body = DeepReadonly<z.infer<typeof BodySchema>>;
+export type ScriptUse = DeepReadonly<z.infer<typeof ScriptUseSchema>>;
+export type Camera = DeepReadonly<z.infer<typeof CameraSchema>>;
 export type SceneNode = DeepReadonly<z.infer<typeof NodeSchema>>;
 export type Asset = DeepReadonly<z.infer<typeof AssetSchema>>;
 export type Environment = DeepReadonly<z.infer<typeof EnvironmentSchema>>;
@@ -132,6 +191,13 @@ export type Scene = DeepReadonly<z.infer<typeof SceneSchema>>;
 export const IDENTITY: Transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
 
 export const DEFAULT_MATERIAL: Material = { color: "#c9ccd3", roughness: 0.8, metalness: 0 };
+
+export const DEFAULT_BODY: Body = { type: "dynamic", friction: 0.6, bounce: 0, sensor: false, lockRotation: false };
+
+export const DEFAULT_CAMERA: Camera = { fov: 55 };
+
+/** Earth's, in units per second squared. */
+export const DEFAULT_GRAVITY = 9.81;
 
 export const DEFAULT_ENVIRONMENT: Environment = {
   background: "#1b1d22",
@@ -315,14 +381,38 @@ export function sceneProblems(scene: Scene): string[] {
     if (node.id !== key) problems.push(`the node stored as "${key}" has the ID "${node.id}"`);
     // Covers nodes nobody lists, and loops, which can never be reached from the top level.
     if (!seen.has(key)) problems.push(`"${key}" is not reachable from the top level`);
-    if (node.mesh?.type === "model" && !findAsset(scene, node.mesh.asset)) {
-      problems.push(`"${key}" uses the asset "${node.mesh.asset}", which does not exist`);
-    }
+    for (const problem of assetProblems(scene, node)) problems.push(problem);
   }
   for (const [key, asset] of Object.entries(scene.assets)) {
     if (asset.id !== key) problems.push(`the asset stored as "${key}" has the ID "${asset.id}"`);
   }
   return problems;
+}
+
+/**
+ * What is wrong with the assets a node refers to, one line each: a model it draws or a
+ * script it runs that does not exist, or is not the kind of asset that can be used that way.
+ */
+export function assetProblems(scene: Scene, node: SceneNode): string[] {
+  const problems: string[] = [];
+  if (node.mesh?.type === "model") {
+    const asset = findAsset(scene, node.mesh.asset);
+    if (!asset) problems.push(`"${node.id}" uses the asset "${node.mesh.asset}", which does not exist`);
+    else if (asset.type === "script") problems.push(`"${node.id}" draws the asset "${asset.id}", which is a script and not a model`);
+  }
+  for (const use of node.scripts ?? []) {
+    const asset = findAsset(scene, use.asset);
+    if (!asset) problems.push(`"${node.id}" runs the script "${use.asset}", which does not exist`);
+    else if (asset.type !== "script") problems.push(`"${node.id}" runs the asset "${asset.id}", which is a model and not a script`);
+  }
+  return problems;
+}
+
+/** The IDs of the nodes that draw or run an asset. */
+export function usersOf(scene: Scene, assetId: string): string[] {
+  return Object.values(scene.nodes).flatMap((node) =>
+    (node.mesh?.type === "model" && node.mesh.asset === assetId) || node.scripts?.some((use) => use.asset === assetId) ? [node.id] : [],
+  );
 }
 
 /** Reads a document from untrusted data, such as a saved file. Throws if it is not sound. */
