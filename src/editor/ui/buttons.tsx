@@ -10,6 +10,9 @@ import type { ReactNode } from "react";
 export const BUTTON_BASE =
   "inline-flex shrink-0 items-center justify-center gap-1.5 border border-line bg-panel text-[13px]/none font-semibold text-ink transition-colors enabled:hover:bg-inset disabled:opacity-40 aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-text aria-pressed:enabled:hover:bg-accent-soft";
 export const BUTTON = `${BUTTON_BASE} rounded-[9px]`;
+/** The one button on a panel that carries out what the panel is for. */
+export const BUTTON_MAIN =
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-accent bg-accent px-3.5 py-[7px] text-[13px]/none font-bold text-on-accent transition-opacity enabled:hover:opacity-90 disabled:opacity-40";
 
 /**
  * The frame around a row of choices, and one choice in it. The chosen one (`aria-pressed`,

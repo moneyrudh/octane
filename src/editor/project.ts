@@ -1,11 +1,14 @@
-// Opening the saved project when the editor starts, and saving it as it changes.
+// Opening the saved project when the editor starts, and saving it as it changes: the scene,
+// and the conversation with the agent.
 //
 // The storage itself is behind an interface (IndexedDB in the browser, see storage.ts), so
 // the rules here can be tested without a browser: what happens on a first visit, when the
 // saved scene cannot be read, and when saving fails.
 
+import { EventLog } from "../agent";
 import { AssetLibrary, MemoryAssetStorage, type AssetStorage, type ModelParser } from "../engine/render/assets";
 import { parseScene, starterScene, type Scene } from "../engine/scene/doc";
+import { AgentSession, type SessionOptions } from "./agent/session";
 import { Editor } from "./store";
 
 export interface ProjectStorage extends AssetStorage {
@@ -14,6 +17,9 @@ export interface ProjectStorage extends AssetStorage {
   saveScene(scene: Scene): Promise<void>;
   /** Puts aside a saved scene that could not be read, so that saving the new one does not destroy it. */
   keepUnreadable(value: unknown): Promise<void>;
+  /** The saved conversation with the agent, as the lines `EventLog.toJSONL` wrote, or undefined if there is none. */
+  loadSession(): Promise<string | undefined>;
+  saveSession(lines: string): Promise<void>;
 }
 
 /**
@@ -90,6 +96,51 @@ export function autosave(editor: Editor, storage: Pick<ProjectStorage, "saveScen
   const stopListening = editor.subscribe(() => {
     if (timer !== undefined || editor.getState().scene === saved) return;
     timer = setTimeout(() => void flush(), delay);
+  });
+
+  return {
+    flush,
+    stop: () => {
+      stopListening();
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}
+
+/**
+ * Opens the conversation with the agent that was saved with the project, or starts a new
+ * one. A saved conversation that cannot be read is dropped: it is only a record, and the
+ * scene it led to is saved separately.
+ */
+export async function openSession(editor: Editor, storage: Pick<ProjectStorage, "loadSession"> | undefined, options: SessionOptions): Promise<AgentSession> {
+  let log: EventLog | undefined;
+  try {
+    const lines = await storage?.loadSession();
+    if (lines) log = EventLog.fromJSONL(lines);
+  } catch {
+    log = undefined;
+  }
+  return new AgentSession(editor, { ...options, log });
+}
+
+/** Saves the conversation shortly after it changes, and once per `delay` while it keeps changing. */
+export function autosaveSession(session: AgentSession, storage: Pick<ProjectStorage, "saveSession">, delay = 400): Autosave {
+  let unsaved = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const flush = async (): Promise<void> => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!unsaved) return;
+    unsaved = false;
+    // Losing the record of a chat is not worth interrupting the user for, so a failure is silent. The scene has its own warning.
+    await storage.saveSession(session.log.toJSONL()).catch(() => undefined);
+  };
+
+  const stopListening = session.onLog(() => {
+    unsaved = true;
+    timer ??= setTimeout(() => void flush(), delay);
   });
 
   return {
