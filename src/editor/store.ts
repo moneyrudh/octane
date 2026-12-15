@@ -17,6 +17,7 @@ import {
   allNodes,
   childrenOf,
   copySubtree,
+  DEFAULT_CAMERA,
   findAsset,
   findNode,
   isSelfOrAncestor,
@@ -25,6 +26,7 @@ import {
   starterScene,
   topLevelOnly,
   uniqueName,
+  usersOf,
   type Light,
   type PrimitiveShape,
   type Scene,
@@ -67,6 +69,10 @@ export interface ViewLink {
   groundPoint(clientX?: number, clientY?: number): Vec3;
   /** Pictures of the scene for the agent. See `Viewport.capture`. */
   capture(views: readonly ViewName[], ids?: readonly string[]): Shot[];
+  /** Shows a game in place of the scene, or the scene again with `null`. See `Viewport.showGame`. */
+  showGame(game: { scene: Scene; camera: string | undefined; fov: number } | null): void;
+  /** Moves the objects of the game being shown. See `Viewport.pose`. */
+  pose(ids: readonly string[], transforms: Float32Array): void;
 }
 
 export class Editor {
@@ -230,6 +236,15 @@ export class Editor {
     return this.view?.capture(views, ids) ?? [];
   }
 
+  /** Shows a game in place of the scene, or the scene again with `null`. Nothing happens without a 3D view. */
+  showGame(game: { scene: Scene; camera: string | undefined; fov: number } | null): void {
+    this.view?.showGame(game);
+  }
+
+  pose(ids: readonly string[], transforms: Float32Array): void {
+    this.view?.pose(ids, transforms);
+  }
+
   // -------------------------------------------------------------------------
   // Adding and removing
   // -------------------------------------------------------------------------
@@ -265,6 +280,42 @@ export class Editor {
   addEmpty(): void {
     const [x, , z] = this.spot();
     this.insert({ name: WORDS.group, transform: { position: [x, 0, z], rotation: [0, 0, 0], scale: [1, 1, 1] } });
+  }
+
+  /** A camera a little behind and above the middle of the view, looking at it. */
+  addCamera(): void {
+    const [x, , z] = this.spot();
+    this.insert({ name: WORDS.camera, transform: { position: [x, 4, z + 9], rotation: [-20, 0, 0], scale: [1, 1, 1] }, camera: DEFAULT_CAMERA });
+  }
+
+  /** Makes a new script with a little code to start from. With `nodeId`, the node runs it. Returns the script's asset ID. */
+  addScript(nodeId?: string): string | undefined {
+    const scene = this.state.scene;
+    const node = nodeId === undefined ? undefined : findNode(scene, nodeId);
+    const count = Object.values(scene.assets).filter((asset) => asset.type === "script").length;
+    const asset = { id: newId((candidate) => findAsset(scene, candidate) !== undefined), name: node ? `${node.name} script` : `${WORDS.script} ${count + 1}`, type: "script", code: NEW_SCRIPT } as const;
+    const commands: Command[] = [{ type: "add_asset", asset }];
+    if (node) commands.push({ type: "update_node", id: node.id, patch: { scripts: [...(node.scripts ?? []), { asset: asset.id, props: {} }] } });
+    return this.execute({ type: "batch", commands }, { label: `Add ${asset.name}` }) ? asset.id : undefined;
+  }
+
+  /** Makes a node run a script it does not run yet. */
+  attachScript(nodeId: string, assetId: string): void {
+    const node = findNode(this.state.scene, nodeId);
+    if (!node || node.scripts?.some((use) => use.asset === assetId)) return;
+    this.updateNode(nodeId, { scripts: [...(node.scripts ?? []), { asset: assetId, props: {} }] }, `Add script to ${node.name}`);
+  }
+
+  detachScript(nodeId: string, assetId: string): void {
+    const node = findNode(this.state.scene, nodeId);
+    if (!node) return;
+    this.updateNode(nodeId, { scripts: (node.scripts ?? []).filter((use) => use.asset !== assetId) }, `Remove script from ${node.name}`);
+  }
+
+  /** Changes the name or the code of a script, or of a model made by a program. */
+  updateAsset(assetId: string, patch: { name?: string; code?: string }): boolean {
+    const asset = findAsset(this.state.scene, assetId);
+    return asset !== undefined && this.execute({ type: "update_asset", id: assetId, patch }, { label: `Edit ${patch.name ?? asset.name}` });
   }
 
   deleteSelection(): void {
@@ -390,7 +441,8 @@ export class Editor {
   /** Adds another node that draws an asset already in the project. */
   placeAsset(assetId: string, at?: Vec3): void {
     const asset = findAsset(this.state.scene, assetId);
-    if (!asset) return;
+    // A script has nothing to place: it is added to an object instead.
+    if (!asset || asset.type === "script") return;
     const node = this.modelNode(assetId, asset.name, at);
     if (this.execute({ type: "insert_nodes", nodes: [node], parent: null }, { label: `Add ${node.name}`, select: [node.id] })) this.view?.reveal([node.id]);
   }
@@ -401,9 +453,9 @@ export class Editor {
     if (asset) this.execute({ type: "remove_asset", id: assetId }, { label: `Remove ${asset.name}` });
   }
 
-  /** How many nodes draw an asset. */
+  /** How many nodes draw or run an asset. */
   usesOf(assetId: string): number {
-    return Object.values(this.state.scene.nodes).filter((node) => node.mesh?.type === "model" && node.mesh.asset === assetId).length;
+    return usersOf(this.state.scene, assetId).length;
   }
 
   // -------------------------------------------------------------------------
@@ -503,6 +555,14 @@ export class Editor {
     for (const listener of this.listeners) listener();
   }
 }
+
+/** What a script made by hand starts as: enough to show where code goes. */
+const NEW_SCRIPT = `// Runs once when the game starts.
+
+function update(dt) {
+  // Runs every step of the game.
+}
+`;
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, i) => item === b[i]);

@@ -7,7 +7,7 @@ import { LIGHT_COLORS, SHAPE_COLORS } from "../palette";
 import { WORDS } from "../words";
 import { HEADING } from "./buttons";
 import { importFromDisk } from "./files";
-import { GroupIcon, ImportIcon, SunIcon } from "./icons";
+import { CameraIcon, GroupIcon, ImportIcon, SunIcon } from "./icons";
 import { SHAPE_ORDER } from "./nodes";
 import { Thumb } from "./thumbs";
 
@@ -37,6 +37,11 @@ export function Shelf() {
         <Tile label={WORDS.group} onClick={() => editor.addEmpty()}>
           <Picture>
             <GroupIcon size={22} />
+          </Picture>
+        </Tile>
+        <Tile label={WORDS.camera} onClick={() => editor.addCamera()}>
+          <Picture>
+            <CameraIcon size={22} />
           </Picture>
         </Tile>
         <button type="button" onClick={() => void importFromDisk(editor)} className={`${TILE} border-dashed border-edge px-3 font-medium text-dim hover:bg-inset hover:text-ink`}>

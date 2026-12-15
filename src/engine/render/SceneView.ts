@@ -63,6 +63,8 @@ export class SceneView {
   private readonly ambient = new AmbientLight();
   private readonly background = new Color();
   private readonly helpers: boolean;
+  /** Whether the editor aids are shown right now. They are hidden while a game is played. */
+  private aids = true;
   private readonly stopListening: () => void;
 
   constructor(
@@ -156,6 +158,37 @@ export class SceneView {
     return box;
   }
 
+  /** Shows or hides the editor aids: the markers of lights and cameras, and the boxes of models still loading. */
+  showAids(shown: boolean): void {
+    this.aids = shown;
+    for (const entry of this.entries.values()) {
+      if (entry.helper) entry.helper.visible = shown;
+      if (entry.content instanceof LineSegments) entry.content.visible = shown;
+    }
+  }
+
+  /**
+   * Moves the drawn objects without touching the document: where a running game says they
+   * are. `transforms` holds ten numbers for each ID: position, rotation as x, y, z, w, and scale.
+   */
+  pose(ids: readonly string[], transforms: Float32Array): void {
+    ids.forEach((id, index) => {
+      const holder = this.entries.get(id)?.holder;
+      if (!holder) return;
+      const at = index * 10;
+      holder.position.fromArray(transforms, at);
+      holder.quaternion.fromArray(transforms, at + 3);
+      holder.scale.fromArray(transforms, at + 7);
+    });
+    this.fitShadows();
+  }
+
+  /** Puts every drawn object back where its node says it is, after `pose` moved them. */
+  unpose(): void {
+    for (const entry of this.entries.values()) this.place(entry, entry.node);
+    this.fitShadows();
+  }
+
   dispose(): void {
     this.stopListening();
     for (const entry of this.entries.values()) this.discard(entry);
@@ -185,7 +218,7 @@ export class SceneView {
     if (node.mesh !== before.mesh) this.buildContent(entry, node);
     else if (node.material !== before.material && entry.material && node.material) paint(entry.material, node.material);
 
-    if (node.light?.type !== before.light?.type) this.buildLight(entry, node);
+    if (node.light?.type !== before.light?.type || (node.camera === undefined) !== (before.camera === undefined)) this.buildLight(entry, node);
     else if (node.light && node.light !== before.light) this.tuneLight(entry, node.light);
   }
 
@@ -220,6 +253,7 @@ export class SceneView {
       if (template) entry.content = cloneModel(template);
       else if (this.helpers) entry.content = new LineSegments(PLACEHOLDER_EDGES, PLACEHOLDER_MATERIAL);
     }
+    if (entry.content instanceof LineSegments) entry.content.visible = this.aids;
     if (entry.content) entry.holder.add(entry.content);
   }
 
@@ -235,7 +269,15 @@ export class SceneView {
       disposeHelper(entry.helper);
       entry.helper = undefined;
     }
-    if (!node.light) return;
+    if (!node.light) {
+      // A camera draws nothing in the game, so in the editor it gets a marker to be seen and clicked by.
+      if (node.camera && this.helpers) {
+        entry.helper = cameraHelper();
+        entry.helper.visible = this.aids;
+        entry.holder.add(entry.helper);
+      }
+      return;
+    }
 
     if (node.light.type === "directional") {
       // Three.js aims a directional light from its position at its target. With the target
@@ -256,6 +298,7 @@ export class SceneView {
     }
     if (this.helpers) {
       entry.helper = lightHelper(node.light.type);
+      entry.helper.visible = this.aids;
       entry.holder.add(entry.helper);
     }
     this.tuneLight(entry, node.light);
@@ -344,6 +387,13 @@ function paint(target: MeshStandardMaterial, material: Material): void {
 const PLACEHOLDER_EDGES = new EdgesGeometry(new BoxGeometry(1, 1, 1));
 const PLACEHOLDER_MATERIAL = new LineBasicMaterial({ color: "#6b6e76" });
 const MARKER_GEOMETRY = new OctahedronGeometry(0.2);
+const CAMERA_BODY = new BoxGeometry(0.3, 0.24, 0.36);
+const CAMERA_VIEW = new BufferGeometry().setFromPoints(
+  [[-0.3, 0.2], [0.3, 0.2], [0.3, -0.2], [-0.3, -0.2]].flatMap(([x, y], i, corners) => {
+    const [nextX, nextY] = corners[(i + 1) % 4]!;
+    return [new Vector3(0, 0, -0.18), new Vector3(x, y, -0.7), new Vector3(x, y, -0.7), new Vector3(nextX, nextY, -0.7)];
+  }),
+);
 const RAY_GEOMETRY = new BufferGeometry().setFromPoints([new Vector3(0, 0, 0), new Vector3(0, 0, -1)]);
 
 /** A small marker, so that a light can be seen and clicked. A directional light also shows which way it shines. */
@@ -355,6 +405,17 @@ function lightHelper(type: Light["type"]): Object3D {
     ray.raycast = () => {}; // a thin line is a poor thing to click on; the marker is the target
     helper.add(ray);
   }
+  return helper;
+}
+
+/** A small box with a wire pyramid opening along -Z, the way the camera looks. */
+function cameraHelper(): Object3D {
+  const helper = new Group();
+  const color = "#c9ccd3";
+  helper.add(new Mesh(CAMERA_BODY, new MeshBasicMaterial({ color, wireframe: true })));
+  const view = new LineSegments(CAMERA_VIEW, new LineBasicMaterial({ color }));
+  view.raycast = () => {}; // the box is the thing to click on
+  helper.add(view);
   return helper;
 }
 

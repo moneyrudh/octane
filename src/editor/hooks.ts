@@ -5,6 +5,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { AgentSession, AgentState } from "./agent/session";
 import type { AgentSettings, SettingsStore } from "./agent/settings";
+import type { PlaySession, PlayState } from "./play";
 import type { Editor, EditorState } from "./store";
 
 export const EditorContext = createContext<Editor | null>(null);
@@ -57,4 +58,19 @@ export function useAgentState<T>(select: (state: AgentState) => T): T {
 export function useAgentSettings(): AgentSettings {
   const { settings } = useAgent();
   return useSyncExternalStore(settings.subscribe, settings.get);
+}
+
+/** The game being played in the editor, if one is. */
+export const PlayContext = createContext<PlaySession | null>(null);
+
+export function usePlay(): PlaySession {
+  const play = useContext(PlayContext);
+  if (!play) throw new Error("usePlay needs a <PlayContext> above it");
+  return play;
+}
+
+/** Reads from the state of the game. The same rule as `useEditorState` applies to `select`. */
+export function usePlayState<T>(select: (state: PlayState) => T): T {
+  const play = usePlay();
+  return useSyncExternalStore(play.subscribe, () => select(play.getState()));
 }

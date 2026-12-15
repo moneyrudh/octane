@@ -57,6 +57,9 @@ export class Viewport {
   private frameRequest = 0;
   private press: { x: number; y: number; onHandle: boolean } | undefined;
   private flight: { started: number; fromEye: Vector3; toEye: Vector3; fromFocus: Vector3; toFocus: Vector3 } | undefined;
+  /** Set while a game is shown in place of the editor's scene. */
+  private stage: { scene: Scene; camera: string | undefined } | undefined;
+  private readonly gameCamera = new PerspectiveCamera(55, 1, 0.05, 4000);
 
   /** Throws if the browser cannot give a WebGL context. */
   constructor(
@@ -117,12 +120,51 @@ export class Viewport {
   update(state: ViewportState): void {
     const previous = this.state;
     this.state = state;
+    // While a game is shown the editor's scene waits; it is drawn again when the game leaves.
+    if (this.stage) return;
     const sceneChanged = this.view.sync(state.scene);
     if (sceneChanged || state.selection !== previous?.selection) this.refreshOutline();
     this.gizmo.setMode(state.mode);
     this.gizmo.setSpace(state.space);
     this.gizmo.setSnap(state.snap);
     if (sceneChanged || state.selection !== previous?.selection) this.gizmo.setTargets(state.scene, state.selection);
+    this.invalidate();
+  }
+
+  /**
+   * Shows a game in place of the editor's scene, or goes back to the editor with `null`.
+   * `scene` is the game's own copy of the scene. It is drawn without the grid, the handles,
+   * the selection and the markers, and through `camera` if the game has one; without one the
+   * user's own view is kept, and can still be moved.
+   */
+  showGame(game: { scene: Scene; camera: string | undefined; fov: number } | null): void {
+    const playing = game !== null;
+    if (!playing && !this.stage) return;
+    this.stage = game ? { scene: game.scene, camera: game.camera } : undefined;
+    this.grid.visible = !playing;
+    this.view.showAids(!playing);
+    this.orbit.enabled = !game?.camera;
+    if (game) {
+      this.gameCamera.fov = game.fov;
+      this.view.sync(game.scene);
+      this.outline.setMeshes([]);
+      this.gizmo.setMode(null);
+    } else if (this.state) {
+      const state = this.state;
+      this.view.sync(state.scene);
+      // Objects the game moved that the document did not change are still where the game left them.
+      this.view.unpose();
+      this.gizmo.setMode(state.mode);
+      this.gizmo.setTargets(state.scene, state.selection);
+      this.refreshOutline();
+    }
+    this.invalidate();
+  }
+
+  /** Moves the objects of the game being shown. See `SceneView.pose`. */
+  pose(ids: readonly string[], transforms: Float32Array): void {
+    if (!this.stage) return;
+    this.view.pose(ids, transforms);
     this.invalidate();
   }
 
@@ -246,9 +288,25 @@ export class Viewport {
 
   private draw(): void {
     this.dirty = false;
+    if (this.stage) {
+      this.renderer.render(this.three, this.eye());
+      return;
+    }
     this.grid.follow(this.camera, this.orbit.target);
     this.renderer.render(this.three, this.camera);
     this.outline.render(this.renderer, this.three, this.camera);
+  }
+
+  /** The camera the picture is taken through: the game's, placed where its node is, or the user's own. */
+  private eye(): PerspectiveCamera {
+    const node = this.stage?.camera === undefined ? undefined : this.view.objectOf(this.stage.camera);
+    if (!node) return this.camera;
+    node.updateWorldMatrix(true, false);
+    node.matrixWorld.decompose(this.gameCamera.position, this.gameCamera.quaternion, new Vector3());
+    this.gameCamera.aspect = this.camera.aspect;
+    this.gameCamera.updateProjectionMatrix();
+    this.gameCamera.updateMatrixWorld();
+    return this.gameCamera;
   }
 
   private resize(): void {
@@ -278,8 +336,8 @@ export class Viewport {
 
   /** A camera for one picture: a copy of the user's, moved to the named side of `box` and far enough back to fit it. */
   private shotCamera(view: ViewName, box: Box3): { camera: PerspectiveCamera; target: Vector3 } {
-    const camera = this.camera.clone();
-    if (view === "current" || box.isEmpty()) return { camera, target: this.orbit.target.clone() };
+    const camera = this.eye().clone();
+    if (view === "current" || box.isEmpty()) return { camera, target: this.stage?.camera ? camera.position.clone().add(camera.getWorldDirection(new Vector3())) : this.orbit.target.clone() };
 
     const target = box.getCenter(new Vector3());
     const radius = Math.max(box.getSize(new Vector3()).length() / 2, 0.5);
@@ -309,7 +367,8 @@ export class Viewport {
   private onPointerUp = (event: PointerEvent): void => {
     const press = this.press;
     this.press = undefined;
-    if (!press || press.onHandle || event.button !== 0) return;
+    // In a game a click is not a selection.
+    if (!press || press.onHandle || event.button !== 0 || this.stage) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_SLOP) return;
     this.events.onPick(this.nodeAt(event.clientX, event.clientY) ?? null, event.shiftKey || event.metaKey || event.ctrlKey);
   };

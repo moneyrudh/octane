@@ -5,7 +5,7 @@ import { LIGHT_COLORS, SHAPE_COLORS } from "../palette";
 import type { Editor } from "../store";
 import { WORDS } from "../words";
 import { importFromDisk } from "./files";
-import { GroupIcon, ImportIcon, ModelIcon, SunIcon } from "./icons";
+import { CameraIcon, GroupIcon, ImportIcon, ModelIcon, SunIcon } from "./icons";
 import type { MenuEntry } from "./Menu";
 import { Thumb } from "./thumbs";
 
@@ -26,7 +26,7 @@ export function NodeThumb({ node, width, height }: { node: SceneNode; width: num
   const size = Math.min(width, height) - 2;
   return (
     <span className="flex shrink-0 items-center justify-center text-dim" style={{ width, height, color: node.light?.color }}>
-      {node.light ? <SunIcon size={size} /> : node.mesh ? <ModelIcon size={size} /> : <GroupIcon size={size} />}
+      {node.light ? <SunIcon size={size} /> : node.mesh ? <ModelIcon size={size} /> : node.camera ? <CameraIcon size={size} /> : <GroupIcon size={size} />}
     </span>
   );
 }
@@ -39,6 +39,7 @@ export function addEntries(editor: Editor): MenuEntry[] {
     { label: WORDS.lights.directional, icon: <SunIcon />, onSelect: () => editor.addLight("directional") },
     { label: WORDS.lights.point, icon: <Thumb shape="sphere" color={LIGHT_COLORS.point} glow width={18} height={16} />, onSelect: () => editor.addLight("point") },
     { label: WORDS.group, icon: <GroupIcon />, onSelect: () => editor.addEmpty() },
+    { label: WORDS.camera, icon: <CameraIcon />, onSelect: () => editor.addCamera() },
     "separator",
     { label: "Import model…", icon: <ImportIcon />, onSelect: () => void importFromDisk(editor) },
   ];

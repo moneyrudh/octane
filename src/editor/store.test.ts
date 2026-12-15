@@ -31,6 +31,8 @@ class FakeView implements ViewLink {
   capture(): [] {
     return [];
   }
+  showGame(): void {}
+  pose(): void {}
 }
 
 const names = (editor: Editor, parent: string | null = null) => childrenOf(editor.getState().scene, parent).map((id) => findNode(editor.getState().scene, id)!.name);
