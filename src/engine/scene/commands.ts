@@ -12,6 +12,7 @@ import {
   EnvironmentSchema,
   IdSchema,
   LightSchema,
+  MAX_MODEL_CODE,
   MaterialSchema,
   MeshSchema,
   NodeSchema,
@@ -48,7 +49,10 @@ export const ScenePatchSchema = z
   })
   .partial();
 
+export const AssetPatchSchema = z.strictObject({ name: z.string().min(1).max(200), code: z.string().min(1).max(MAX_MODEL_CODE) }).partial();
+
 export type NodePatch = DeepReadonly<z.infer<typeof NodePatchSchema>>;
+export type AssetPatch = DeepReadonly<z.infer<typeof AssetPatchSchema>>;
 export type ScenePatch = DeepReadonly<z.infer<typeof ScenePatchSchema>>;
 
 export type Command =
@@ -69,6 +73,8 @@ export type Command =
   | { readonly type: "move_node"; readonly id: string; readonly parent: string | null; readonly index?: number }
   | { readonly type: "update_node"; readonly id: string; readonly patch: NodePatch }
   | { readonly type: "add_asset"; readonly asset: Asset }
+  /** Renames an asset, or replaces the program of one that is made by a program. Every node that draws it follows. */
+  | { readonly type: "update_asset"; readonly id: string; readonly patch: AssetPatch }
   /** Fails while any node still uses the asset. */
   | { readonly type: "remove_asset"; readonly id: string }
   | { readonly type: "update_scene"; readonly patch: ScenePatch }
@@ -84,6 +90,7 @@ export const CommandSchema: z.ZodType<Command> = z.lazy(() =>
     z.strictObject({ type: z.literal("move_node"), id: IdSchema, parent: IdSchema.nullable(), index }),
     z.strictObject({ type: z.literal("update_node"), id: IdSchema, patch: NodePatchSchema }),
     z.strictObject({ type: z.literal("add_asset"), asset: AssetSchema }),
+    z.strictObject({ type: z.literal("update_asset"), id: IdSchema, patch: AssetPatchSchema }),
     z.strictObject({ type: z.literal("remove_asset"), id: IdSchema }),
     z.strictObject({ type: z.literal("update_scene"), patch: ScenePatchSchema }),
     z.strictObject({ type: z.literal("batch"), commands: z.array(CommandSchema) }),
@@ -126,6 +133,8 @@ export function describeCommand(command: Command): string {
       return `Edit ${Object.keys(command.patch).join(", ") || "node"}`;
     case "add_asset":
       return `Import ${command.asset.name}`;
+    case "update_asset":
+      return "Edit model";
     case "remove_asset":
       return "Remove asset";
     case "update_scene":
@@ -248,6 +257,8 @@ function run(draft: Draft, command: Command): Command {
       return updateNode(draft, command.id, command.patch);
     case "add_asset":
       return addAsset(draft, command.asset);
+    case "update_asset":
+      return updateAsset(draft, command.id, command.patch);
     case "remove_asset":
       return removeAsset(draft, command.id);
     case "update_scene":
@@ -385,6 +396,24 @@ function addAsset(draft: Draft, asset: Asset): Command {
   if (findAsset(draft.now, asset.id)) throw new CommandError(`An asset with the ID "${asset.id}" already exists.`);
   draft.putAsset(asset);
   return { type: "remove_asset", id: asset.id };
+}
+
+function updateAsset(draft: Draft, id: string, patch: AssetPatch): Command {
+  const asset = findAsset(draft.now, id);
+  if (!asset) throw new CommandError(`There is no asset with the ID "${id}".`);
+  if (patch.code !== undefined && asset.type !== "code") throw new CommandError(`"${asset.name}" is an imported file, not a model made by a program, so it has no program to change.`);
+  const before: { name?: string; code?: string } = {};
+  let next = asset;
+  if (patch.name !== undefined && patch.name !== asset.name) {
+    before.name = asset.name;
+    next = { ...next, name: patch.name };
+  }
+  if (patch.code !== undefined && next.type === "code" && patch.code !== next.code) {
+    before.code = next.code;
+    next = { ...next, code: patch.code };
+  }
+  if (next !== asset) draft.putAsset(next);
+  return { type: "update_asset", id, patch: before };
 }
 
 function removeAsset(draft: Draft, id: string): Command {
