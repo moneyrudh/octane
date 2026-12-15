@@ -10,6 +10,7 @@ const PROJECT = "project";
 const ASSETS = "assets";
 const SCENE_KEY = "scene";
 const UNREADABLE_KEY = "scene.unreadable";
+const SESSION_KEY = "session";
 
 /** Opens the editor's database, creating it on a first visit. Rejects if the browser refuses, as some do in private windows. */
 export function openBrowserStorage(factory: IDBFactory = indexedDB): Promise<ProjectStorage> {
@@ -39,6 +40,15 @@ class BrowserStorage implements ProjectStorage {
 
   async keepUnreadable(value: unknown): Promise<void> {
     await this.run(PROJECT, "readwrite", (store) => store.put(value, UNREADABLE_KEY));
+  }
+
+  async loadSession(): Promise<string | undefined> {
+    const lines = await this.run(PROJECT, "readonly", (store) => store.get(SESSION_KEY) as IDBRequest<unknown>);
+    return typeof lines === "string" ? lines : undefined;
+  }
+
+  async saveSession(lines: string): Promise<void> {
+    await this.run(PROJECT, "readwrite", (store) => store.put(lines, SESSION_KEY));
   }
 
   get(id: string): Promise<ArrayBuffer | undefined> {

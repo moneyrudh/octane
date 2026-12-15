@@ -1,8 +1,9 @@
 // The editor's layout: a bar on top, the scene list and assets on the left, the 3D view in
-// the middle with the Add shelf under it, and the inspector on the right.
+// the middle with the Add shelf under it, and the inspector and the agent on the right.
 
 import { useEffect } from "react";
 import { useEditor } from "./hooks";
+import { AgentPanel } from "./ui/AgentPanel";
 import { Assets } from "./ui/Assets";
 import { carriesFiles } from "./ui/files";
 import { Inspector } from "./ui/Inspector";
@@ -49,8 +50,12 @@ export function App() {
           </div>
           <Shelf />
         </main>
-        <aside className="w-[300px] shrink-0 overflow-y-auto border-l border-line bg-panel">
-          <Inspector />
+        <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-panel">
+          {/* The inspector takes what it needs, up to a little over half; the agent always keeps the rest. */}
+          <div className="max-h-[55%] shrink-0 overflow-y-auto">
+            <Inspector />
+          </div>
+          <AgentPanel />
         </aside>
       </div>
     </div>

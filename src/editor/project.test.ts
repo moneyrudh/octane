@@ -7,6 +7,7 @@ import { autosave, openProject, type ProjectStorage } from "./project";
 
 class FakeStorage extends MemoryAssetStorage implements ProjectStorage {
   saved: unknown;
+  session: string | undefined;
   unreadable: unknown;
   saves = 0;
   failLoad = false;
@@ -23,6 +24,14 @@ class FakeStorage extends MemoryAssetStorage implements ProjectStorage {
   }
   keepUnreadable(value: unknown): Promise<void> {
     this.unreadable = value;
+    return Promise.resolve();
+  }
+  loadSession(): Promise<string | undefined> {
+    return this.failLoad ? Promise.reject(new Error("blocked")) : Promise.resolve(this.session);
+  }
+  saveSession(lines: string): Promise<void> {
+    if (this.failSave) return Promise.reject(new Error("quota exceeded"));
+    this.session = lines;
     return Promise.resolve();
   }
 }

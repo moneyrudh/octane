@@ -1,6 +1,6 @@
 // The editor's vocabulary: what it calls each tool, each kind of object and each property.
-// One table, so that the screen, the names of new objects, the undo history and (later) the
-// agent's replies all use the same word for the same thing. A second vocabulary, such as
+// One table, so that the screen, the names of new objects, the undo history and the agent's
+// replies (see agent/prompt.ts) all use the same word for the same thing. A second vocabulary, such as
 // simpler words for younger children, is a second table of this shape.
 //
 // Plain data: no React and no DOM, so the agent can read it too.
@@ -22,7 +22,7 @@ export interface Words {
   /** A model that was imported from a file. */
   readonly model: string;
   /** The titles of the parts of the screen. */
-  readonly panels: { readonly scene: string; readonly assets: string; readonly add: string };
+  readonly panels: { readonly scene: string; readonly assets: string; readonly add: string; readonly agent: string };
   /** The names of what can be changed in the inspector. */
   readonly properties: {
     readonly transform: string;
@@ -60,7 +60,7 @@ export const WORDS: Words = {
   lights: { directional: "Sun", point: "Light" },
   group: "Group",
   model: "Model",
-  panels: { scene: "Scene", assets: "Assets", add: "Add" },
+  panels: { scene: "Scene", assets: "Assets", add: "Add", agent: "Agent" },
   properties: {
     transform: "Transform",
     position: "Position",
