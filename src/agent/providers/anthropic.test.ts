@@ -43,6 +43,7 @@ describe("anthropic request", () => {
     expect(call.headers).toMatchObject({
       "x-api-key": "test-key-not-real",
       "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
       "content-type": "application/json",
     });
     expect(JSON.stringify(call.body)).not.toContain("test-key-not-real");
@@ -121,6 +122,30 @@ describe("anthropic request", () => {
           { type: "tool_result", tool_use_id: "toolu_1", content: "2" },
           { type: "tool_result", tool_use_id: "toolu_2", content: "bad JSON", is_error: true, cache_control: { type: "ephemeral" } },
         ],
+      },
+    ]);
+  });
+
+  it("sends the pictures of a tool result as image blocks after its text", () => {
+    const messages: Message[] = [
+      { role: "user", text: "how does it look?" },
+      { role: "assistant", blocks: [{ type: "tool_call", id: "toolu_1", name: "look", input: {} }] },
+      {
+        role: "tool",
+        results: [{ toolCallId: "toolu_1", content: "1 view: front", isError: false, images: [{ mediaType: "image/jpeg", data: "AAAA" }] }],
+      },
+    ];
+
+    const wire = buildBody(config, request({ messages }))["messages"] as { content: unknown[] }[];
+    expect(wire[2]?.content).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "toolu_1",
+        content: [
+          { type: "text", text: "1 view: front" },
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } },
+        ],
+        cache_control: { type: "ephemeral" },
       },
     ]);
   });

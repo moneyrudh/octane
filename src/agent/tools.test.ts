@@ -41,6 +41,22 @@ describe("executeToolCall", () => {
     expect(outcome).toEqual({ content: "4", isError: false });
   });
 
+  it("passes on the pictures a tool returns, and leaves the field out when there are none", async () => {
+    const picture = { mediaType: "image/png", data: "AAAA" } as const;
+    const camera = defineTool({
+      name: "camera",
+      description: "",
+      input: z.strictObject({ shots: z.number() }),
+      run: ({ shots }) => ({ text: `${shots} taken`, images: Array.from({ length: shots }, () => picture) }),
+    });
+
+    const two = await executeToolCall(call("camera", { shots: 2 }), { tools: toolMap(camera), signal: live() });
+    const none = await executeToolCall(call("camera", { shots: 0 }), { tools: toolMap(camera), signal: live() });
+
+    expect(two).toEqual({ content: "2 taken", isError: false, images: [picture, picture] });
+    expect(none).toEqual({ content: "0 taken", isError: false });
+  });
+
   it("reports an unknown tool and lists the real ones", async () => {
     const outcome = await executeToolCall(call("launch", {}), { tools: toolMap(calculate, getTime), signal: live() });
     expect(outcome.isError).toBe(true);

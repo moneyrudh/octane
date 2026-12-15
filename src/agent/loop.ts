@@ -29,6 +29,8 @@ export interface TurnOptions {
   tools: AnyTool[];
   system: string;
   userText: string;
+  /** Sent to the model after the user's text, and logged with it. See `UserMessageEvent.context`. */
+  userContext?: string;
   /** Abort this to interrupt the turn, whether the model is streaming or a tool is running. */
   signal?: AbortSignal;
   /** Receives streamed output as it arrives. */
@@ -62,7 +64,7 @@ export async function runTurn(options: TurnOptions): Promise<TurnResult> {
   const tools = new Map(options.tools.map((tool) => [tool.name, tool]));
   const toolSpecs = options.tools.map(toolSpec);
 
-  log.append({ type: "user_message", text: userText });
+  log.append({ type: "user_message", text: userText, ...(options.userContext && { context: options.userContext }) });
 
   let providerIndex = 0;
   let toolCallsUsed = 0;
@@ -190,6 +192,7 @@ function logToolResult(log: EventLog, call: ToolCallBlock, outcome: ToolOutcome,
     toolName: call.name,
     content: outcome.content,
     isError: outcome.isError,
+    ...(outcome.images && { images: outcome.images }),
     durationMs,
   });
 }

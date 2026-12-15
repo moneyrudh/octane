@@ -4,7 +4,7 @@ export * from "./types";
 export * from "./events";
 export { newSessionId, sessionIdTime } from "./ids";
 export { buildMessages, type ContextOptions } from "./context";
-export { defineTool, toolSpec, type AnyTool, type ApproveFn, type Tool, type ToolContext } from "./tools";
+export { defineTool, toolSpec, type AnyTool, type ApproveFn, type Tool, type ToolContext, type ToolOutput } from "./tools";
 export { runTurn, DEFAULT_LIMITS, type Limits, type TurnOptions, type TurnResult, type TurnStatus } from "./loop";
 export { DEFAULT_RETRY_POLICY, type RetryPolicy } from "./retry";
 export { anthropic, type AnthropicConfig } from "./providers/anthropic";

@@ -50,7 +50,13 @@ export function anthropic(config: AnthropicConfig): Provider {
       const events = streamSSE({
         provider: PROVIDER_ID,
         url: `${config.baseUrl ?? DEFAULT_BASE_URL}/v1/messages`,
-        headers: { "x-api-key": config.apiKey, "anthropic-version": "2023-06-01" },
+        headers: {
+          "x-api-key": config.apiKey,
+          "anthropic-version": "2023-06-01",
+          // The agent runs in the page with the user's own key. Without this header the API
+          // refuses requests that come from a browser.
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
         body: buildBody(config, request),
         signal,
         idleTimeoutMs: config.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS,
@@ -82,7 +88,8 @@ export function anthropic(config: AnthropicConfig): Provider {
 // One of:
 //   { type: "text", text }
 //   { type: "tool_use", id, name, input }
-//   { type: "tool_result", tool_use_id, content, is_error? }
+//   { type: "tool_result", tool_use_id, content, is_error? }, where content is text, or a
+//     list of text and image blocks when the tool returned pictures
 //   a thinking block, exactly as the API gave it to us
 // Any of them may also carry `cache_control`.
 type WireContent = Record<string, unknown>;
@@ -141,7 +148,12 @@ function toWireMessage(message: Message, model: string): WireMessage {
       content: message.results.map((result) => ({
         type: "tool_result",
         tool_use_id: result.toolCallId,
-        content: result.content,
+        content: result.images?.length
+          ? [
+              { type: "text", text: result.content },
+              ...result.images.map((image) => ({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } })),
+            ]
+          : result.content,
         ...(result.isError && { is_error: true }),
       })),
     };

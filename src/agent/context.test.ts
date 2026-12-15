@@ -61,6 +61,31 @@ describe("buildMessages", () => {
     expect(messages[3]).toEqual({ role: "user", text: "are you there?" });
   });
 
+  it("puts what the app said after the user's own words", () => {
+    const log = new EventLog();
+    log.append({ type: "user_message", text: "make it red", context: "<editor_state>one box</editor_state>" });
+    log.append({ type: "user_message", text: "thanks" });
+
+    expect(buildMessages(log.all())).toEqual([
+      { role: "user", text: "make it red\n\n<editor_state>one box</editor_state>" },
+      { role: "user", text: "thanks" },
+    ]);
+  });
+
+  it("keeps the pictures of a tool result, however old", () => {
+    const picture = { mediaType: "image/jpeg", data: "AAAA" } as const;
+    const log = new EventLog();
+    log.append({ type: "user_message", text: "go" });
+    assistant(log, [call("a")]);
+    log.append({ type: "tool_result", toolCallId: "a", toolName: "look", content: "1 view", isError: false, images: [picture], durationMs: 0 });
+    for (let i = 0; i < 20; i++) log.append({ type: "user_message", text: `more ${i}` });
+
+    expect(buildMessages(log.all())[2]).toEqual({
+      role: "tool",
+      results: [{ toolCallId: "a", content: "1 view", isError: false, images: [picture] }],
+    });
+  });
+
   it("leaves notices out", () => {
     const log = new EventLog();
     log.append({ type: "user_message", text: "one" });

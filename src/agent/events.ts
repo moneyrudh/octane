@@ -2,7 +2,7 @@
 // What the model sees is built from this list on every call (see context.ts), so trimming
 // or summarising the model's view never loses history.
 
-import type { AssistantBlock, StopReason, Usage } from "./types";
+import type { AssistantBlock, ImagePart, StopReason, Usage } from "./types";
 
 /** Bump this when the shape of an event changes, and migrate old logs on load. */
 export const SCHEMA_VERSION = 1;
@@ -20,6 +20,11 @@ interface EventMeta {
 export interface UserMessageEvent extends EventMeta {
   type: "user_message";
   text: string;
+  /**
+   * What the app told the model along with the message, such as the state of the editor at
+   * that moment. The model sees it after the text; the user is shown only the text.
+   */
+  context?: string;
 }
 
 /** A complete model response. Streaming deltas are not logged, only this. */
@@ -40,6 +45,8 @@ export interface ToolResultEvent extends EventMeta {
   toolName: string;
   content: string;
   isError: boolean;
+  /** Pictures the tool returned, such as screenshots. */
+  images?: ImagePart[];
   durationMs: number;
 }
 

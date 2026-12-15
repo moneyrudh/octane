@@ -22,6 +22,11 @@ export interface OpenAICompatibleConfig {
   model: string;
   /** Not needed for a local Ollama. */
   apiKey?: string;
+  /**
+   * Whether the model can look at pictures. When false, pictures in tool results are left
+   * out and the model is told so; a model that cannot see would reject the whole request.
+   */
+  vision?: boolean;
   /** Extra fields for the request body, for options that only some providers have. */
   extraBody?: Record<string, unknown>;
   idleTimeoutMs?: number;
@@ -79,8 +84,10 @@ export function openAICompatible(config: OpenAICompatibleConfig): Provider {
 // Request: internal format -> Chat Completions wire format
 // ---------------------------------------------------------------------------
 
+type WirePart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
 type WireMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system" | "user"; content: string | WirePart[] }
   | {
       role: "assistant";
       content: string | null;
@@ -92,7 +99,7 @@ type WireMessage =
 export function buildBody(config: OpenAICompatibleConfig, request: ModelRequest): Record<string, unknown> {
   const messages: WireMessage[] = [];
   if (request.system !== "") messages.push({ role: "system", content: request.system });
-  for (const message of request.messages) messages.push(...toWireMessages(message));
+  for (const message of request.messages) messages.push(...toWireMessages(message, config.vision !== false));
 
   const body: Record<string, unknown> = {
     model: config.model,
@@ -110,16 +117,29 @@ export function buildBody(config: OpenAICompatibleConfig, request: ModelRequest)
   return { ...body, ...config.extraBody };
 }
 
-function toWireMessages(message: Message): WireMessage[] {
+function toWireMessages(message: Message, vision: boolean): WireMessage[] {
   if (message.role === "user") return [{ role: "user", content: message.text }];
 
   if (message.role === "tool") {
-    // This format has no error flag and wants one message per result.
-    return message.results.map((result) => ({
-      role: "tool",
-      tool_call_id: result.toolCallId,
-      content: result.isError ? `Error: ${result.content}` : result.content,
-    }));
+    // This format has no error flag and wants one message per result. A result can only be
+    // text here, so pictures follow in a user message of their own, each labelled with the
+    // call it belongs to.
+    const wire: WireMessage[] = [];
+    const pictures: WirePart[] = [];
+    for (const result of message.results) {
+      const count = result.images?.length ?? 0;
+      let content = result.isError ? `Error: ${result.content}` : result.content;
+      if (count > 0 && vision) {
+        content += `\n[${count === 1 ? "The picture is" : `The ${count} pictures are`} in the next message.]`;
+        pictures.push({ type: "text", text: `Pictures from the result of call ${result.toolCallId}, in order:` });
+        for (const image of result.images!) pictures.push({ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.data}` } });
+      } else if (count > 0) {
+        content += `\n[${count === 1 ? "A picture was" : `${count} pictures were`} left out: this model cannot see pictures.]`;
+      }
+      wire.push({ role: "tool", tool_call_id: result.toolCallId, content });
+    }
+    if (pictures.length > 0) wire.push({ role: "user", content: pictures });
+    return wire;
   }
 
   // Reasoning blocks are left out: this format has no standard way to send them back.

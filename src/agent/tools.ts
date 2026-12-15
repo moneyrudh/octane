@@ -1,12 +1,15 @@
 // Tools: what one is, how the model is told about it, and how a call is checked and run.
 
 import { z } from "zod";
-import type { ToolCallBlock, ToolSpec } from "./types";
+import type { ImagePart, ToolCallBlock, ToolSpec } from "./types";
 
 export interface ToolContext {
   /** Fires when the user interrupts. Long-running tools should stop when it does. */
   signal: AbortSignal;
 }
+
+/** What a tool hands back: short text for the model, or text with pictures for it to look at. */
+export type ToolOutput = string | { text: string; images?: ImagePart[] };
 
 export interface Tool<Schema extends z.ZodType = z.ZodType> {
   name: string;
@@ -19,8 +22,8 @@ export interface Tool<Schema extends z.ZodType = z.ZodType> {
    * before each call, and the call is refused if nobody can be asked.
    */
   needsApproval?: boolean;
-  /** Returns short text for the model. Throw an `Error` to report a failure. */
-  run(input: z.infer<Schema>, context: ToolContext): Promise<string> | string;
+  /** Returns short text for the model, with pictures if it took any. Throw an `Error` to report a failure. */
+  run(input: z.infer<Schema>, context: ToolContext): Promise<ToolOutput> | ToolOutput;
 }
 
 /** Declares a tool. Exists so TypeScript infers the type of `input` in `run` from the schema. */
@@ -44,6 +47,7 @@ export function toolSpec(tool: AnyTool): ToolSpec {
 export interface ToolOutcome {
   content: string;
   isError: boolean;
+  images?: ImagePart[];
 }
 
 export type ApproveFn = (call: ToolCallBlock, tool: AnyTool) => Promise<boolean>;
@@ -97,7 +101,8 @@ export async function executeToolCall(call: ToolCallBlock, options: ExecuteOptio
   try {
     const output = await untilAborted(Promise.resolve(tool.run(parsed.data, { signal })), signal);
     if (output === ABORTED) return failure(CANCELLED_TEXT);
-    return { content: output, isError: false };
+    if (typeof output === "string") return { content: output, isError: false };
+    return { content: output.text, isError: false, ...(output.images?.length && { images: output.images }) };
   } catch (error) {
     if (signal.aborted) return failure(CANCELLED_TEXT);
     return failure(error instanceof Error ? error.message : String(error));

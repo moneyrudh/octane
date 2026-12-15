@@ -368,6 +368,27 @@ describe("runTurn", () => {
     });
   });
 
+  it("logs what the app said with the user's message, and the pictures a tool returned", async () => {
+    const picture = { mediaType: "image/png", data: "AAAA" } as const;
+    const look = defineTool({
+      name: "look",
+      description: "Takes a picture.",
+      input: z.strictObject({}),
+      run: () => ({ text: "1 view", images: [picture] }),
+    });
+    const provider = scripted([reply([call("a", "look")]), reply([text("looks fine")])]);
+    const { log, result } = turn({ providers: [provider], tools: [look], userContext: "<editor_state>empty</editor_state>" });
+    await result;
+
+    expect(log.all()[0]).toMatchObject({ type: "user_message", text: "hello", context: "<editor_state>empty</editor_state>" });
+    expect(toolResults(log)[0]).toMatchObject({ content: "1 view", images: [picture] });
+    expect(provider.requests[1]?.messages).toEqual([
+      { role: "user", text: "hello\n\n<editor_state>empty</editor_state>" },
+      { role: "assistant", blocks: [call("a", "look")] },
+      { role: "tool", results: [{ toolCallId: "a", content: "1 view", isError: false, images: [picture] }] },
+    ]);
+  });
+
   it("continues a conversation from the log on the next turn", async () => {
     const provider = scripted([reply([text("first answer")]), reply([text("second answer")])]);
     const log = new EventLog();

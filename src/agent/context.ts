@@ -29,7 +29,7 @@ export function buildMessages(events: readonly SessionEvent[], options: ContextO
   const messages: Message[] = [];
   for (const event of events) {
     if (event.type === "user_message") {
-      messages.push({ role: "user", text: event.text });
+      messages.push({ role: "user", text: event.context ? `${event.text}\n\n${event.context}` : event.text });
     } else if (event.type === "assistant_message") {
       messages.push({ role: "assistant", blocks: [...event.blocks] });
 
@@ -41,7 +41,14 @@ export function buildMessages(events: readonly SessionEvent[], options: ContextO
         const result = resultsByCallId.get(block.id);
         results.push(
           result
-            ? { toolCallId: block.id, content: truncate(result.content, maxChars), isError: result.isError }
+            ? {
+                toolCallId: block.id,
+                content: truncate(result.content, maxChars),
+                isError: result.isError,
+                // Pictures are never dropped from the view later on: providers cache the
+                // conversation so far, and Anthropic refuses a history that was edited.
+                ...(result.images && { images: [...result.images] }),
+              }
             : { toolCallId: block.id, content: MISSING_RESULT_TEXT, isError: true },
         );
       }
