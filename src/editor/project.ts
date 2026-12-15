@@ -6,6 +6,7 @@
 // saved scene cannot be read, and when saving fails.
 
 import { EventLog } from "../agent";
+import type { ModelBuilder } from "../engine/model/builder";
 import { AssetLibrary, MemoryAssetStorage, type AssetStorage, type ModelParser } from "../engine/render/assets";
 import { parseScene, starterScene, type Scene } from "../engine/scene/doc";
 import { AgentSession, type SessionOptions } from "./agent/session";
@@ -26,8 +27,8 @@ export interface ProjectStorage extends AssetStorage {
  * Builds the editor from what is in storage. Without storage, or on a first visit, it starts
  * from the starter scene. It never fails: a problem becomes a message in the editor.
  */
-export async function openProject(storage?: ProjectStorage, parse?: ModelParser): Promise<Editor> {
-  const library = new AssetLibrary(storage ?? new MemoryAssetStorage(), parse);
+export async function openProject(storage?: ProjectStorage, parse?: ModelParser, builder?: ModelBuilder): Promise<Editor> {
+  const library = new AssetLibrary(storage ?? new MemoryAssetStorage(), parse, builder);
   let scene = starterScene();
   let problem: string | undefined;
 

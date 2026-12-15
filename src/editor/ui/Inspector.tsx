@@ -110,8 +110,8 @@ function NodeInspector({ node }: { node: SceneNode }) {
 
       {mesh?.type === "model" && (
         <Section title={WORDS.model}>
-          <Row label="File">
-            <span className="min-w-0 flex-1 truncate text-dim">{assets[mesh.asset]?.name ?? "Missing"}</span>
+          <Row label={assets[mesh.asset]?.type === "code" ? "Built by" : "File"}>
+            <span className="min-w-0 flex-1 truncate text-dim">{assets[mesh.asset]?.type === "code" ? WORDS.panels.agent : (assets[mesh.asset]?.name ?? "Missing")}</span>
           </Row>
         </Section>
       )}

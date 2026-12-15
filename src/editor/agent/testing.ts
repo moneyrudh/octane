@@ -3,6 +3,8 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, type Object3D } from "three";
 import { EMPTY_USAGE, type AssistantBlock, type ModelRequest, type ModelResponse, type Provider } from "../../agent";
 import { executeToolCall, type ToolOutcome } from "../../agent/tools";
+import { makeBuilder } from "../../engine/model/builder";
+import { runInNode } from "../../engine/model/sandbox.node";
 import { AssetLibrary, MemoryAssetStorage } from "../../engine/render/assets";
 import type { Shot, ViewName } from "../../engine/render/shots";
 import { starterScene, type Scene, type Vec3 } from "../../engine/scene/doc";
@@ -32,7 +34,7 @@ export class FakeView implements ViewLink {
 
 /** An editor with no browser behind it, and the agent's tools for it. */
 export function agentSetUp(options: { scene?: Scene; view?: boolean; host?: ToolHost } = {}) {
-  const editor = new Editor(options.scene ?? starterScene(), new AssetLibrary(new MemoryAssetStorage(), fakeParse));
+  const editor = new Editor(options.scene ?? starterScene(), new AssetLibrary(new MemoryAssetStorage(), fakeParse, makeBuilder(runInNode)));
   const view = new FakeView();
   if (options.view !== false) editor.attachView(view);
   const tools = new Map(sceneTools(editor, options.host).map((tool) => [tool.name, tool]));

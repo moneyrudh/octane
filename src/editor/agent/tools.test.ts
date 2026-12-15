@@ -65,7 +65,7 @@ describe("add_objects", () => {
     expect(wrongField).toMatchObject({ isError: true, content: expect.stringContaining("objects[1]: finish, roughness and metalness are for shapes, and this is a group.") as string });
     expect(wrongParent.content).toContain('objects[0]: There is no node with the ID "nowhere".');
     expect(takenId.content).toContain("already exists");
-    expect(noAsset.content).toContain("No models have been imported");
+    expect(noAsset.content).toContain("There are none yet. Build one with create_model");
     expect(scene()).toBe(before);
     expect(editor.history.entries).toHaveLength(0);
   });
@@ -253,7 +253,7 @@ describe("what the model is told", () => {
   it("describes every tool with a schema that plain JSON Schema readers accept", () => {
     const { editor } = agentSetUp();
     const specs = sceneTools(editor).map(toolSpec);
-    expect(specs.map((spec) => spec.name)).toEqual(["get_scene", "add_objects", "update_objects", "remove_objects", "duplicate_objects", "set_scene", "look", "ask_user"]);
+    expect(specs.map((spec) => spec.name)).toEqual(["get_scene", "add_objects", "update_objects", "remove_objects", "duplicate_objects", "set_scene", "create_model", "update_model", "get_model", "look", "ask_user"]);
     const text = JSON.stringify(specs);
     // Keywords that some providers reject.
     for (const keyword of ["prefixItems", "$ref", "$defs"]) expect(text).not.toContain(keyword);

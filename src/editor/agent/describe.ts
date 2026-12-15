@@ -44,15 +44,18 @@ export function describeNodes(scene: Scene, root?: string): string {
   return lines.join("\n");
 }
 
-/** The whole scene: its settings, its objects and its imported models. */
+/** The whole scene: its settings, its objects and its models. */
 export function describeScene(scene: Scene): string {
   const { background, ambient } = scene.environment;
   const assets = Object.values(scene.assets);
+  const built = assets.filter((asset) => asset.type === "code");
+  const imported = assets.filter((asset) => asset.type === "model");
   return [
     `Scene ${JSON.stringify(scene.name)}: background=${background} ambient_color=${ambient.color} ambient_intensity=${number(ambient.intensity)}`,
     "Objects:",
     describeNodes(scene),
-    ...(assets.length > 0 ? [`Imported models (asset ids): ${assets.map((asset) => `${asset.id} (${asset.name})`).join(", ")}`] : []),
+    ...(built.length > 0 ? [`Models you built (asset ids): ${built.map((asset) => `${asset.id} (${asset.name})`).join(", ")}`] : []),
+    ...(imported.length > 0 ? [`Models the user imported (asset ids): ${imported.map((asset) => `${asset.id} (${asset.name})`).join(", ")}`] : []),
   ].join("\n");
 }
 
