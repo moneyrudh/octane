@@ -82,6 +82,12 @@ function stepLabel(call: ToolCallBlock): string {
       return "Reworked a model";
     case "get_model":
       return "Read a model";
+    case "write_script":
+      return "Wrote a script";
+    case "get_script":
+      return "Read a script";
+    case "run_game":
+      return "Played the game";
     case "set_scene":
       return "Changed the scene";
     case "get_scene":

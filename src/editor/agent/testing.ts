@@ -8,6 +8,8 @@ import { runInNode } from "../../engine/model/sandbox.node";
 import { AssetLibrary, MemoryAssetStorage } from "../../engine/render/assets";
 import type { Shot, ViewName } from "../../engine/render/shots";
 import { starterScene, type Scene, type Vec3 } from "../../engine/scene/doc";
+import { checkInline, inlineHost } from "../../engine/play/host.inline";
+import { PlaySession } from "../play";
 import { Editor, type ViewLink } from "../store";
 import { sceneTools, type ToolHost } from "./tools";
 
@@ -43,11 +45,12 @@ export function agentSetUp(options: { scene?: Scene; view?: boolean; host?: Tool
   const editor = new Editor(options.scene ?? starterScene(), new AssetLibrary(new MemoryAssetStorage(), fakeParse, makeBuilder(runInNode)));
   const view = new FakeView();
   if (options.view !== false) editor.attachView(view);
-  const tools = new Map(sceneTools(editor, options.host).map((tool) => [tool.name, tool]));
+  const play = new PlaySession(editor, inlineHost, checkInline);
+  const tools = new Map(sceneTools(editor, { play, ...options.host }).map((tool) => [tool.name, tool]));
   /** Makes one tool call the way the loop does: the arguments are checked against the tool's schema first. */
   const call = (name: string, input: Record<string, unknown>, signal = new AbortController().signal): Promise<ToolOutcome> =>
     executeToolCall({ type: "tool_call", id: "call", name, input }, { tools, signal });
-  return { editor, view, call, scene: () => editor.getState().scene };
+  return { editor, view, play, call, scene: () => editor.getState().scene };
 }
 
 /** One reply of a scripted model: its blocks, or a function, to hold the reply back until the test lets it go. */

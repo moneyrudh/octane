@@ -24,7 +24,7 @@ async function start(): Promise<void> {
   const settings = new SettingsStore();
   // Games run in the same sandbox. The game's worker is large, so it is fetched when a game is first played.
   const play = new PlaySession(editor, sandboxGameHost(() => import("virtual:play-runtime").then((runtime) => runtime.default)), sandboxChecker());
-  const session = await openSession(editor, storage, { providers: settings.providers });
+  const session = await openSession(editor, storage, { providers: settings.providers, play });
 
   if (storage) {
     const saving = [autosave(editor, storage), autosaveSession(session, storage)];
