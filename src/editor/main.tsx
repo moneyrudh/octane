@@ -7,7 +7,7 @@ import "@fontsource-variable/jetbrains-mono";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { makeBuilder } from "../engine/model/builder";
-import { sandboxRunner } from "../engine/model/sandbox";
+import { sandboxRunner } from "../engine/sandbox";
 import { App } from "./App";
 import { SettingsStore } from "./agent/settings";
 import { AgentContext, EditorContext } from "./hooks";
