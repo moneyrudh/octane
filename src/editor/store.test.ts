@@ -387,3 +387,70 @@ describe("the view", () => {
     expect(view.focused).toEqual([["box"]]);
   });
 });
+
+describe("how a change is shown", () => {
+  const touch = (editor: Editor) => editor.getState().touch!;
+
+  it("gives the agent's edits the full effect and names what they changed", () => {
+    const { editor } = editorWith();
+    const before = editor.getState().scene;
+    editor.executeForAgent({ type: "update_node", id: "box", patch: { transform: { position: [2, 0.5, 0] } } });
+
+    expect(touch(editor)).toMatchObject({ style: "clear", ids: ["box"], removed: [] });
+    expect(touch(editor).before).toBe(before);
+  });
+
+  it("eases the user's own single edit without drawing attention to it", () => {
+    const { editor } = editorWith();
+    editor.updateNode("box", { transform: { position: [2, 0.5, 0] } });
+    expect(touch(editor)).toMatchObject({ style: "ease", ids: [] });
+  });
+
+  it("shows nothing while the user is dragging, so nothing lags behind their hand", () => {
+    const { editor } = editorWith();
+    editor.beginGesture();
+    editor.transform([{ id: "box", transform: { position: [1, 0.5, 0] } }]);
+    expect(touch(editor).style).toBe("none");
+    editor.endGesture();
+    editor.updateNode("box", { transform: { position: [3, 0.5, 0] } });
+    expect(touch(editor).style).toBe("ease");
+  });
+
+  it("gives what the user adds or removes the full effect, and lists what was removed", () => {
+    const { editor } = editorWith();
+    editor.addPrimitive("sphere");
+    const added = editor.getState().selection[0]!;
+    expect(touch(editor)).toMatchObject({ style: "clear", ids: [added] });
+
+    editor.select(["box"]);
+    editor.deleteSelection();
+    expect(touch(editor).style).toBe("clear");
+    expect(touch(editor).removed.map((node) => node.id)).toEqual(["box"]);
+  });
+
+  it("lists only the top of a removed group", () => {
+    const { editor } = editorWith(tree({ group: null, child: "group", other: null }));
+    editor.select(["group"]);
+    editor.deleteSelection();
+    expect(touch(editor).removed.map((node) => node.id)).toEqual(["group"]);
+  });
+
+  it("keeps undo and redo quiet, and a new scene without any effect", () => {
+    const { editor } = editorWith();
+    editor.updateNode("box", { transform: { position: [2, 0.5, 0] } });
+    editor.undo();
+    expect(touch(editor)).toMatchObject({ style: "quiet", ids: ["box"] });
+    editor.redo();
+    expect(touch(editor).style).toBe("quiet");
+    editor.newScene();
+    expect(touch(editor).style).toBe("none");
+  });
+
+  it("counts every change, so two in a row can be told apart", () => {
+    const { editor } = editorWith();
+    editor.updateNode("box", { name: "A" });
+    const first = touch(editor).stamp;
+    editor.updateNode("box", { name: "B" });
+    expect(touch(editor).stamp).toBe(first + 1);
+  });
+});

@@ -1,9 +1,10 @@
 // The list of what is in the scene: every node, indented under its parent. Click to select, drag to
 // reorder or to put one node inside another, double-click to rename.
 
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { childrenOf, findNode, isSelfOrAncestor, topLevelOnly, type Scene, type SceneNode } from "../../engine/scene/doc";
 import { useEditor, useEditorState } from "../hooks";
+import type { Touch } from "../store";
 import { TextField } from "./fields";
 import { ChevronRight, EyeIcon, EyeOffIcon } from "./icons";
 import { DELETE, isTyping, MOD } from "./keys";
@@ -35,6 +36,44 @@ interface DropTarget {
 }
 
 /** The rows on show, top to bottom: every node whose ancestors are all open. */
+/** How long a row stays lit after its object changed, by how much is made of the change. In step with effects.ts. */
+const LIT_MS = { clear: 1300, quiet: 900 };
+/** Removing a hundred objects should not fill the tree with rows on their way out. */
+const MOST_LEAVING = 12;
+
+/** A row for an object that was just removed, shown for a moment where it used to be. */
+interface LeavingRow {
+  node: SceneNode;
+  depth: number;
+  /** The row it is drawn above, or `null` for the end of the list. */
+  before: string | null;
+}
+
+/** The rows to light up for a change: each touched node, or the closed node it is folded away in. */
+function litRows(touch: Touch, scene: Scene, rows: readonly TreeRow[]): Set<string> {
+  const visible = new Set(rows.map((row) => row.node.id));
+  const lit = new Set<string>();
+  for (const touched of touch.ids) {
+    for (let id: string | null = touched; id !== null; id = findNode(scene, id)?.parent ?? null) {
+      if (!visible.has(id)) continue;
+      lit.add(id);
+      break;
+    }
+  }
+  return lit;
+}
+
+function leavingRows(touch: Touch, scene: Scene, collapsed: ReadonlySet<string>): LeavingRow[] {
+  if (touch.removed.length === 0) return [];
+  const before = rowsOf(touch.before, collapsed);
+  return touch.removed.slice(0, MOST_LEAVING).flatMap((node) => {
+    const at = before.findIndex((row) => row.node.id === node.id);
+    if (at === -1) return [];
+    const next = before.slice(at + 1).find((row) => findNode(scene, row.node.id));
+    return [{ node, depth: before[at]!.depth, before: next?.node.id ?? null }];
+  });
+}
+
 function rowsOf(scene: Scene, collapsed: ReadonlySet<string>): TreeRow[] {
   const rows: TreeRow[] = [];
   const walk = (ids: readonly string[], depth: number, parentHidden: boolean) => {
@@ -63,8 +102,45 @@ export function SceneTree() {
   /** Where a Shift-click range starts from. */
   const anchor = useRef<string | null>(null);
 
+  /** The change being shown in the tree right now: lit rows, and rows on their way out. */
+  const [shown, setShown] = useState<Touch | null>(null);
+
   const rows = rowsOf(scene, collapsed);
   const selected = new Set(selection);
+  const lit = shown ? litRows(shown, scene, rows) : undefined;
+  const leaving = shown ? leavingRows(shown, scene, collapsed) : [];
+  // Two names for the same animation: going from one to the other is what starts it again.
+  const turn = shown && shown.stamp % 2 === 0 ? "a" : "b";
+  const leavingRow = (row: LeavingRow) => (
+    <div key={`leaving-${row.node.id}`} aria-hidden="true" style={{ marginLeft: row.depth * INDENT }} className="row-leave pointer-events-none flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold text-dim line-through">
+      <span className="w-3.5 shrink-0" />
+      <span className="flex shrink-0 opacity-50">
+        <NodeThumb node={row.node} width={20} height={18} />
+      </span>
+      <span className="min-w-0 flex-1 truncate">{row.node.name}</span>
+    </div>
+  );
+
+  // A change by the agent, an undo, or something added or removed shows in the tree as well as
+  // in the view, so it is seen even when the object is off screen. Only changes made while the
+  // tree is open are shown: opening the panel does not replay the last one.
+  useEffect(() => {
+    let last = editor.getState().touch;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = editor.subscribe(() => {
+      const { touch } = editor.getState();
+      if (touch === last) return;
+      last = touch;
+      if (!touch || (touch.style !== "clear" && touch.style !== "quiet")) return;
+      clearTimeout(timer);
+      setShown(touch);
+      timer = setTimeout(() => setShown(null), LIT_MS[touch.style]);
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, [editor]);
 
   // Selecting something in the viewport that sits inside a closed node opens the way to it.
   useEffect(() => {
@@ -231,6 +307,7 @@ export function SceneTree() {
         aria-multiselectable="true"
         tabIndex={0}
         className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-6 outline-none"
+        style={shown && shown.style !== "clear" ? { "--lit": `${LIT_MS.quiet}ms` } as CSSProperties : undefined}
         onKeyDown={onKeyDown}
         onClick={(event) => {
           if (event.target === event.currentTarget) editor.select([]);
@@ -249,9 +326,13 @@ export function SceneTree() {
           const { node, depth } = row;
           const isSelected = selected.has(node.id);
           const mark = drop?.row === node.id ? drop.zone : undefined;
+          // A row that is new slides open as well as lighting up.
+          const isNew = shown !== null && shown.ids.includes(node.id) && !findNode(shown.before, node.id);
+          const flash = lit?.has(node.id) ? `row-${isNew ? "new" : "lit"}-${turn}` : "";
           return (
+            <Fragment key={node.id}>
+            {leaving.filter((row) => row.before === node.id).map(leavingRow)}
             <div
-              key={node.id}
               role="treeitem"
               aria-selected={isSelected}
               aria-level={depth + 1}
@@ -261,7 +342,7 @@ export function SceneTree() {
               style={{ marginLeft: depth * INDENT }}
               className={`group relative flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold ${
                 isSelected ? "bg-accent-soft text-accent-text" : "hover:bg-inset"
-              } ${mark === "inside" ? "ring-1 ring-accent ring-inset" : ""}`}
+              } ${mark === "inside" ? "ring-1 ring-accent ring-inset" : ""} ${flash}`}
               onClick={(event) => onRowClick(event, node.id)}
               onDoubleClick={() => setRenaming(node.id)}
               onContextMenu={(event) => {
@@ -336,8 +417,10 @@ export function SceneTree() {
                 />
               )}
             </div>
+            </Fragment>
           );
         })}
+        {leaving.filter((row) => row.before === null).map(leavingRow)}
         {drop?.row === null && <div className="pointer-events-none mx-2 h-0.5 rounded bg-accent" />}
         {rows.length === 0 && <p className="px-2 py-1 text-dim">Nothing here yet. Add something from the shelf under the view.</p>}
       </div>

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { SNAP, type GizmoMode } from "../../engine/render/gizmo";
 import { Viewport } from "../../engine/render/Viewport";
+import type { Scene } from "../../engine/scene/doc";
 import { useEditor, useEditorState, usePlay, usePlayState } from "../hooks";
 import type { Tool } from "../store";
 import { WORDS } from "../words";
@@ -63,9 +64,13 @@ export function ViewportPanel() {
     }
     // Straight from the store to the view, without a React render in between: during a drag
     // this runs on every pointer move.
+    // The scene the view last drew. A change is shown with its effect only if the view saw
+    // what came before it: a scene the view meets for the first time is simply there.
+    let shown: Scene | undefined;
     const show = () => {
-      const { scene, selection, tool, space, snap } = editor.getState();
-      view.update({ scene, selection, mode: MODES[tool], space, snap });
+      const { scene, selection, tool, space, snap, touch } = editor.getState();
+      view.update({ scene, selection, mode: MODES[tool], space, snap, effect: touch && touch.before === shown ? touch.style : "none" });
+      shown = scene;
     };
     show();
     const stop = editor.subscribe(show);

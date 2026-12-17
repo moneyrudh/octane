@@ -9,6 +9,7 @@
 // viewport is reached through the small `ViewLink` interface, and may be absent.
 
 import { modelFormat, type AssetLibrary } from "../engine/render/assets";
+import type { EffectStyle } from "../engine/render/effects";
 import type { TransformEdit } from "../engine/render/gizmo";
 import { primitiveBase } from "../engine/render/primitives";
 import type { Shot, ViewName } from "../engine/render/shots";
@@ -59,6 +60,23 @@ export interface EditorState {
   readonly undoLabel: string | undefined;
   readonly redoLabel: string | undefined;
   readonly notice: Notice | undefined;
+  /** What the last change to the scene touched, for showing it. Undefined until something changes. */
+  readonly touch: Touch | undefined;
+}
+
+/** The last change to the scene: what to draw attention to, and how strongly. */
+export interface Touch {
+  /** Goes up with every change, to tell one from the next. */
+  readonly stamp: number;
+  /** When it happened, in the page's clock (`performance.now()`). */
+  readonly time: number;
+  readonly style: EffectStyle;
+  /** The nodes it added or changed that are still in the scene. Empty when `style` asks for no attention. */
+  readonly ids: readonly string[];
+  /** The nodes it removed, as they were: only the top of each removed group. */
+  readonly removed: readonly SceneNode[];
+  /** The scene before the change. */
+  readonly before: Scene;
 }
 
 /** What the editor needs from the 3D view. */
@@ -86,13 +104,16 @@ export class Editor {
   private notices = 0;
   /** What to select once the command now running has been applied. */
   private selectNext: readonly string[] | undefined;
+  /** How to show the command now running, when the caller knows better than the usual rules. */
+  private effectNext: EffectStyle | undefined;
+  private touches = 0;
 
   constructor(
     scene: Scene,
     readonly library: AssetLibrary,
   ) {
     this.history = new History(scene);
-    this.state = { scene, selection: [], tool: "move", space: "world", snap: false, undoLabel: undefined, redoLabel: undefined, notice: undefined };
+    this.state = { scene, selection: [], tool: "move", space: "world", snap: false, undoLabel: undefined, redoLabel: undefined, notice: undefined, touch: undefined };
     this.history.subscribe((change) => this.sceneChanged(change));
   }
 
@@ -117,7 +138,7 @@ export class Editor {
    * Runs a command. Returns false, and shows why, if it cannot be applied.
    * `select` is what to select afterwards.
    */
-  execute(command: Command, options: { label?: string; select?: readonly string[] } = {}): boolean {
+  execute(command: Command, options: { label?: string; select?: readonly string[]; effect?: EffectStyle } = {}): boolean {
     try {
       this.run(command, { ...options, source: "user" });
     } catch (error) {
@@ -137,14 +158,17 @@ export class Editor {
     this.run(command, { ...options, source: "agent" });
   }
 
-  private run(command: Command, options: { label?: string; select?: readonly string[]; source: Source }): void {
+  private run(command: Command, options: { label?: string; select?: readonly string[]; effect?: EffectStyle; source: Source }): void {
     this.selectNext = options.select;
+    this.effectNext = options.effect;
     try {
       // A drag the user has in hand is theirs alone: the agent's edits never join its undo step.
       this.history.execute(command, { label: options.label, source: options.source, mergeKey: options.source === "user" ? this.gesture : undefined });
     } catch (error) {
       this.selectNext = undefined;
       throw error;
+    } finally {
+      this.effectNext = undefined;
     }
     // Still set if the command changed nothing, in which case nobody was told.
     if (this.selectNext) this.select(this.selectNext);
@@ -426,7 +450,8 @@ export class Editor {
       ...fresh.roots.map((id): Command => ({ type: "insert_nodes", nodes: [findNode(fresh, id)!], parent: null })),
       { type: "update_scene", patch: { name: fresh.name, environment: fresh.environment } },
     ];
-    this.execute({ type: "batch", commands }, { label: "New scene", select: [] });
+    // A new scene is a fresh start, not a change to watch.
+    this.execute({ type: "batch", commands }, { label: "New scene", select: [], effect: "none" });
   }
 
   // -------------------------------------------------------------------------
@@ -541,10 +566,41 @@ export class Editor {
     const alive = selection.filter((id) => findNode(scene, id));
     this.set({
       scene,
+      touch: this.touchOf(change),
       selection: sameList(alive, this.state.selection) ? this.state.selection : alive,
       undoLabel: this.history.entries.at(-1)?.label,
       redoLabel: this.history.undone.at(-1)?.label,
     });
+  }
+
+  /**
+   * How a change is shown (see `EffectStyle`), and what it touched.
+   * - The agent's edits get the full effect, and so does anything the user adds or removes.
+   * - A single edit by the user eases over without drawing attention: they know what they changed.
+   * - While the user is dragging a handle or scrubbing a number, nothing may lag behind their hand.
+   * - Undo and redo are quiet, and a scene that was opened is simply there.
+   */
+  private touchOf(change: Change): Touch {
+    const { scene, previous, command } = change;
+    let style: EffectStyle;
+    if (change.kind === "reset") style = "none";
+    else if (change.kind !== "do") style = "quiet";
+    else if (change.source === "agent") style = "clear";
+    else if (this.effectNext) style = this.effectNext;
+    else if (this.gesture) style = "none";
+    else style = command && addsOrRemoves(command) ? "clear" : "ease";
+
+    // Only worth working out when it will be shown: a drag changes the scene sixty times a second.
+    const noticed = style === "clear" || style === "quiet";
+    const touched = noticed && command ? new Set(touchedNodes(command)) : new Set<string>();
+    return {
+      stamp: ++this.touches,
+      time: performance.now(),
+      style,
+      ids: [...touched].filter((id) => findNode(scene, id)),
+      removed: noticed && scene.nodes !== previous.nodes ? Object.values(previous.nodes).filter((node) => !findNode(scene, node.id) && (node.parent === null || findNode(scene, node.parent) !== undefined)) : [],
+      before: previous,
+    };
   }
 
   private set(part: Partial<EditorState>): void {
@@ -563,6 +619,11 @@ function update(dt) {
   // Runs every step of the game.
 }
 `;
+
+function addsOrRemoves(command: Command): boolean {
+  if (command.type === "batch") return command.commands.some(addsOrRemoves);
+  return command.type === "insert_nodes" || command.type === "remove_node";
+}
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, i) => item === b[i]);

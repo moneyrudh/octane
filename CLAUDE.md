@@ -58,11 +58,13 @@ scripts/    `npm run chat` (terminal chat with the core), `npm run eval` (the ev
 - **The agent is told the scene with every message.** The state of the editor (scene and selection) is attached to each user message, because the user edits by hand between turns. The system prompt never changes, so providers can cache it.
 - **One tool call is one undo step,** applied as a whole or not at all. A call that changes many objects is a single batch command.
 - **Pictures stay in the model's context once sent.** Dropping old ones would edit the history, which breaks provider caching and Anthropic's check on replayed thinking. They are small (768 px) instead.
+- **A change is shown, not just made.** What the agent adds grows in, what it removes shrinks away, and what it changes eases over with a short glow; the scene tree lights the same rows. This is in the view only (`src/engine/render/effects.ts`): the document changes at once, so undo, saving and the agent never wait, and the agent's pictures always show the finished state. The editor decides how much to make of each change (`Editor.touchOf`): the full effect for the agent and for anything added or removed, a plain ease for the user's own single edits, nothing while the user is dragging or scrubbing, a quiet version for undo and redo, and nothing in a game. The agreed look is `docs/design/change-effects.html`.
 - **Approval is required** for anything that reaches outside the scene (local files, network, desktop-only shell access).
 
 ## Look and feel
 
 - **Audience:** teens and people in their 20s first, with kids welcome. Friendly, not childish, and not a pro-tool look.
+- **Motion explains a change; it is never decoration.** The more often something is done, the less it animates, and nothing may lag behind the user's hand. With the system's "reduce motion" setting on, nothing travels or grows.
 - **One look: dark grey with an orange accent.** There is no light theme and no theme switch. The reference is `docs/design/studio-look.html` (open it in a browser; also at https://claude.ai/artifact/3N8QdXhXLBGU2HMuVif9Wa).
 - **Junior mode (later, working name):** a setting for younger kids that swaps the colors and the words, using `docs/design/junior-look.html` (https://claude.ai/artifact/9SZnu7mz8rLgMYjA8VVmwk). Same app, same layout, same features: never a second build or a second set of components.
 - **So nothing is hardcoded in a component:**
@@ -80,8 +82,10 @@ scripts/    `npm run chat` (terminal chat with the core), `npm run eval` (the ev
 4. **Model generation:** geometry library, render-look-revise loop.
 5. **Behaviour:** script runtime, play mode, Rapier physics.
 6. **Show what changed:** an edit by the agent should not land in a single frame. An object it adds grows in from nothing, one it removes shrinks away, and one it changes eases to its new place, size or color with a short glow around it; its row in the scene tree lights up at the same moment. These are effects in the editor's view only: the document changes at once, as now, so undo, saving and the agent's next step never wait for them. The agent's pictures and `run_game` show the finished state, never a half-way frame. No effects during a game, with "reduce motion" on, or when one call changes many objects (those fade together). Mockup first.
-7. **Bot playtester:** the agent presses play and checks the scene works.
-8. **Share and ship:** export a game as a web page, Gemini adapter, fallback chains, desktop wrapper.
+7. **Work alongside the agent:** while a turn runs, objects appear as the agent writes them instead of when its call ends (read out of the streamed tool call and drawn as previews, which are not in the document until the call lands and vanish if it fails or is stopped). An object the agent has touched is locked to the user until the turn ends, however it ends: finished, stopped, failed or offline. The editor sets the locks from the agent's own commands; the agent does not ask for them. What the user changes meanwhile is recorded in the session log and told to the agent, and a call on an object the user changed since the agent last saw it is refused with the current facts. Undo and redo wait for the turn. Mockup first.
+8. **Bot playtester:** the agent presses play and checks the scene works.
+9. **Many chats:** several conversations per project, with a list to switch between them, rename and delete. A chat is already an append-only event log, so it is stored as one record per event (and exported as `.jsonl`, one event per line), never as one growing blob. Chats live in the browser, as the project does. Every chat and every event has an ID that is unique everywhere, so two copies of a chat can always be merged by taking the events of both. Accounts are not decided and need a server, which this app does not have; if they come, the plan is local first: without an account everything stays on the device, and on signing in the user is asked once whether to keep the chats already on the device, which are then merged in by ID, with nothing lost and nothing duplicated. API keys are never synced.
+10. **Share and ship:** export a game as a web page, Gemini adapter, fallback chains, desktop wrapper.
 
 The eval suite (fixed prompts, checked scene outcomes) is in `src/evals` and should grow with every step.
 
