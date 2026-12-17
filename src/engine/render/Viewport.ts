@@ -12,6 +12,8 @@ import { round } from "../scene/math";
 import type { ModelSource } from "./assets";
 import { TransformGizmo, type GizmoMode, type GizmoSpace, type TransformEdit } from "./gizmo";
 import { Grid } from "./grid";
+import type { EffectStyle } from "./effects";
+import { ChangeGlow } from "./glow";
 import { SelectionOutline } from "./outline";
 import { SceneView } from "./SceneView";
 import { VIEW_DIRECTIONS, type Shot, type ViewName } from "./shots";
@@ -31,6 +33,8 @@ export interface ViewportState {
   readonly mode: GizmoMode | null;
   readonly space: GizmoSpace;
   readonly snap: boolean;
+  /** How the change that led to `scene` is shown. See effects.ts. Nothing is animated without it. */
+  readonly effect?: EffectStyle;
 }
 
 /** A pointer that travels further than this between press and release was a drag, not a click. */
@@ -48,12 +52,17 @@ export class Viewport {
   private readonly view: SceneView;
   private readonly grid = new Grid();
   private readonly outline: SelectionOutline;
+  private readonly glow: ChangeGlow;
+  /** Whether the user has asked their system for less motion. */
+  private readonly still = window.matchMedia("(prefers-reduced-motion: reduce)");
   private readonly gizmo: TransformGizmo;
   private readonly raycaster = new Raycaster();
   private readonly resizer: ResizeObserver;
 
   private state: ViewportState | undefined;
   private dirty = true;
+  /** Whether an effect was still going on the last frame. */
+  private changing = false;
   private frameRequest = 0;
   private press: { x: number; y: number; onHandle: boolean } | undefined;
   private flight: { started: number; fromEye: Vector3; toEye: Vector3; fromFocus: Vector3; toFocus: Vector3 } | undefined;
@@ -91,6 +100,7 @@ export class Viewport {
     this.view.onChange = () => this.refreshOutline();
     this.three.add(this.grid);
     this.outline = new SelectionOutline(accent);
+    this.glow = new ChangeGlow(accent);
     this.raycaster.params.Line.threshold = 0.05;
 
     this.gizmo = new TransformGizmo(this.camera, canvas, this.three, {
@@ -122,7 +132,7 @@ export class Viewport {
     this.state = state;
     // While a game is shown the editor's scene waits; it is drawn again when the game leaves.
     if (this.stage) return;
-    const sceneChanged = this.view.sync(state.scene);
+    const sceneChanged = this.view.sync(state.scene, { style: state.effect ?? "none", still: this.still.matches });
     if (sceneChanged || state.selection !== previous?.selection) this.refreshOutline();
     this.gizmo.setMode(state.mode);
     this.gizmo.setSpace(state.space);
@@ -144,6 +154,8 @@ export class Viewport {
     this.grid.visible = !playing;
     this.view.showAids(!playing);
     this.orbit.enabled = !game?.camera;
+    // A game places the objects itself, so nothing may still be easing when it starts.
+    this.view.settle();
     if (game) {
       this.gameCamera.fov = game.fov;
       this.view.sync(game.scene);
@@ -232,7 +244,8 @@ export class Viewport {
 
     const box = this.view.bounds(ids);
     const showHandles = this.gizmo.hide();
-    const shots = views.map((view): Shot => {
+    // The agent is shown the scene as the document has it, never an effect part-way through.
+    const shots = this.view.atRest(() => views.map((view): Shot => {
       const { camera, target } = this.shotCamera(view, box);
       this.grid.follow(camera, target);
       this.renderer.render(this.three, camera);
@@ -245,7 +258,7 @@ export class Viewport {
         eye: [round(camera.position.x, 2), round(camera.position.y, 2), round(camera.position.z, 2)],
         target: [round(target.x, 2), round(target.y, 2), round(target.z, 2)],
       };
-    });
+    }));
     showHandles();
     this.draw();
     return shots;
@@ -261,6 +274,7 @@ export class Viewport {
     this.gizmo.dispose();
     this.orbit.dispose();
     this.outline.dispose();
+    this.glow.dispose();
     this.view.dispose();
     this.grid.dispose();
     this.renderer.dispose();
@@ -282,7 +296,11 @@ export class Viewport {
     this.frameRequest = requestAnimationFrame(this.frame);
     const flying = this.fly(now);
     const orbiting = this.orbit.update();
-    if (!this.dirty && !flying && !orbiting) return;
+    // The frame on which the last effect ends still has to be drawn: it is the one that puts things in their final place.
+    const going = this.view.step(now);
+    const changing = going || this.changing;
+    this.changing = going;
+    if (!this.dirty && !flying && !orbiting && !changing) return;
     this.draw();
   };
 
@@ -295,6 +313,7 @@ export class Viewport {
     this.grid.follow(this.camera, this.orbit.target);
     this.renderer.render(this.three, this.camera);
     this.outline.render(this.renderer, this.three, this.camera);
+    this.glow.render(this.renderer, this.three, this.camera, this.view.glowing());
   }
 
   /** The camera the picture is taken through: the game's, placed where its node is, or the user's own. */
@@ -317,6 +336,7 @@ export class Viewport {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.outline.setSize(width, height, pixelRatio);
+    this.glow.setSize(width, height, pixelRatio);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     // Resizing clears the canvas. Draw now, in the same frame, or the view flickers while a panel is dragged.
