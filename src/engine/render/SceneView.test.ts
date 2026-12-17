@@ -258,3 +258,173 @@ describe("SceneView", () => {
     expect(models.listenerCount).toBe(0);
   });
 });
+
+describe("showing a change", () => {
+  /** Every test starts from this one scene, so that only what a test changes counts as changed. */
+  const base = starterScene();
+
+  /** A view whose clock the test moves by hand. */
+  function timed(scene: Scene = base) {
+    const three = new ThreeScene();
+    const time = { now: 0 };
+    const view = new SceneView(three, new FakeModels(), { clock: () => time.now });
+    view.sync(scene);
+    const at = (ms: number) => {
+      time.now = ms;
+      return view.step(ms);
+    };
+    return { view, at, three };
+  }
+  const sphere = (id: string, x = 3) => makeNode({ id, name: id, transform: { position: [x, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }, mesh: { type: "primitive", shape: "sphere" } });
+  const moved = (scene: Scene, x: number) => run(scene, { type: "update_node", id: "box", patch: { transform: { position: [x, 0.5, 0] } } });
+
+  it("shows a change at once when no effect is asked for", () => {
+    const { view, at } = timed();
+    view.sync(moved(base, 4));
+    expect(view.objectOf("box")!.position.x).toBe(4);
+    expect(at(10)).toBe(false);
+  });
+
+  it("grows a new object in from nothing, a little past its size, and leaves it exactly in place", () => {
+    const { view, at } = timed();
+    view.sync(run(base, { type: "insert_nodes", nodes: [sphere("ball")], parent: null }), { style: "clear" });
+    const ball = view.objectOf("ball")!;
+
+    expect(ball.scale.x).toBeLessThan(0.01);
+    expect(ball.position.x).toBe(3);
+    expect(at(170)).toBe(true);
+    let largest = 0;
+    for (let ms = 180; ms < 340; ms += 10) {
+      at(ms);
+      largest = Math.max(largest, ball.scale.x);
+    }
+    expect(largest).toBeGreaterThan(1);
+    expect(at(340)).toBe(true); // the glow outlasts the growing
+    expect(ball.scale.toArray()).toEqual([1, 1, 1]);
+    expect(at(900)).toBe(false);
+  });
+
+  it("eases a changed object from where it was to where the document has it, color too", () => {
+    const { view, at } = timed();
+    const painted = run(moved(base, 4), { type: "update_node", id: "box", patch: { material: { color: "#ff0000", roughness: 0.7, metalness: 0 } } });
+    view.sync(painted, { style: "ease" });
+    const box = view.objectOf("box")!;
+    const material = (box.children[0] as Mesh).material as MeshStandardMaterial;
+
+    expect(box.position.x).toBe(0);
+    at(100);
+    expect(box.position.x).toBeGreaterThan(0);
+    expect(box.position.x).toBeLessThan(4);
+    expect(material.color.getHexString()).not.toBe("ff0000");
+    expect(at(280)).toBe(false); // no glow for the user's own edit, so nothing is left to do
+    expect(box.position.x).toBe(4);
+    expect(material.color.getHexString()).toBe("ff0000");
+  });
+
+  it("takes over from where the object is when a second change arrives part-way", () => {
+    const { view, at } = timed();
+    view.sync(moved(base, 4), { style: "clear" });
+    at(100);
+    const midway = view.objectOf("box")!.position.x;
+    view.sync(moved(base, -4), { style: "clear" });
+    expect(view.objectOf("box")!.position.x).toBeCloseTo(midway);
+    at(100 + 280);
+    expect(view.objectOf("box")!.position.x).toBe(-4);
+  });
+
+  it("keeps a removed object in the picture while it shrinks, then throws it away", () => {
+    const { view, at, three } = timed();
+    const box = view.objectOf("box")!;
+    view.sync(run(base, { type: "remove_node", id: "box" }), { style: "clear" });
+
+    expect(view.objectOf("box")).toBeUndefined();
+    expect(view.nodeOf(box.children[0]!)).toBeUndefined(); // it can no longer be clicked on
+    expect(box.parent).not.toBeNull();
+    at(100);
+    expect(box.scale.x).toBeLessThan(1);
+    at(190);
+    expect(box.parent).toBeNull();
+    expect(three.getObjectByName("Box")).toBeUndefined();
+  });
+
+  it("moves only the top of a group that was added, and lets what is inside ride along", () => {
+    const { view } = timed();
+    const group = { ...makeNode({ id: "group", name: "group" }), children: ["inner"] };
+    const inner = { ...sphere("inner"), parent: "group" };
+    view.sync(run(base, { type: "insert_nodes", nodes: [group, inner], parent: null }), { style: "clear" });
+    expect(view.objectOf("group")!.scale.x).toBeLessThan(0.01);
+    expect(view.objectOf("inner")!.scale.x).toBe(1);
+  });
+
+  it("measures and shows the scene as the document has it while an effect is part-way through", () => {
+    const { view, at } = timed();
+    view.sync(run(base, { type: "insert_nodes", nodes: [sphere("ball")], parent: null }, { type: "remove_node", id: "box" }), { style: "clear" });
+    at(50);
+    const ball = view.objectOf("ball")!;
+    const small = ball.scale.x;
+
+    expect(view.bounds(["ball"]).getSize(new Vector3()).x).toBeCloseTo(1);
+    const seen = view.atRest(() => ({ scale: ball.scale.x, boxShown: view.root.children.some((child) => child.name === "Box" && child.visible) }));
+    expect(seen).toEqual({ scale: 1, boxShown: false });
+    // Afterwards the effect carries on from where it was.
+    expect(ball.scale.x).toBeCloseTo(small);
+    expect(view.root.children.some((child) => child.name === "Box" && child.visible)).toBe(true);
+  });
+
+  it("glows around what changed, brightest at the start, and paler for what is leaving", () => {
+    const { view, at } = timed();
+    view.sync(run(moved(base, 2), { type: "remove_node", id: "ground" }), { style: "clear" });
+    at(0);
+    const first = view.glowing();
+    expect(first.map((glow) => glow.pale).sort()).toEqual([false, true]);
+    const box = () => view.glowing().find((glow) => !glow.pale)!;
+    expect(box().meshes).toHaveLength(1);
+    const bright = box().strength;
+    at(200);
+    expect(box().strength).toBeLessThan(bright);
+    at(900);
+    expect(view.glowing()).toEqual([]);
+  });
+
+  it("does not glow around a node that only gained a child", () => {
+    const { view, at } = timed();
+    view.sync(run(base, { type: "insert_nodes", nodes: [sphere("ball")], parent: "box" }), { style: "clear" });
+    at(0);
+    expect(view.glowing()).toHaveLength(1);
+  });
+
+  it("fades many objects in together, without a bounce, soon after one another", () => {
+    const { view, at } = timed();
+    const many = Array.from({ length: 12 }, (_, index) => sphere(`ball-${index}`, index));
+    view.sync(run(base, ...many.map((node): Command => ({ type: "insert_nodes", nodes: [node], parent: null }))), { style: "clear" });
+    let largest = 0;
+    for (let ms = 0; ms <= 600; ms += 10) {
+      at(ms);
+      largest = Math.max(largest, ...many.map((node) => view.objectOf(node.id)!.scale.x));
+      if (ms === 100) expect(view.objectOf("ball-11")!.scale.x).toBeLessThan(view.objectOf("ball-0")!.scale.x);
+    }
+    expect(largest).toBeLessThanOrEqual(1);
+    at(500);
+    expect(many.every((node) => view.objectOf(node.id)!.scale.x === 1)).toBe(true);
+  });
+
+  it("moves nothing for someone who asked for less motion, but still glows", () => {
+    const { view, at } = timed();
+    view.sync(run(moved(base, 4), { type: "insert_nodes", nodes: [sphere("ball")], parent: null }, { type: "remove_node", id: "ground" }), { style: "clear", still: true });
+    expect(view.objectOf("box")!.position.x).toBe(4);
+    expect(view.objectOf("ball")!.scale.x).toBe(1);
+    expect(view.root.children.some((child) => child.name === "Ground")).toBe(false);
+    at(0);
+    expect(view.glowing().length).toBe(2);
+  });
+
+  it("finishes everything at once when a game takes the objects over", () => {
+    const { view, at } = timed();
+    const box = view.objectOf("box")!;
+    view.sync(run(base, { type: "insert_nodes", nodes: [sphere("ball")], parent: null }, { type: "remove_node", id: "box" }), { style: "clear" });
+    view.settle();
+    expect(view.objectOf("ball")!.scale.x).toBe(1);
+    expect(box.parent).toBeNull();
+    expect(at(10)).toBe(false);
+  });
+});

@@ -32,11 +32,21 @@ import { clone as cloneModel } from "three/addons/utils/SkeletonUtils.js";
 import { findNode, type Light, type Material, type Scene, type SceneNode } from "../scene/doc";
 import { toQuaternion } from "../scene/math";
 import { pushBack, type ModelSource } from "./assets";
+import { ChangeEffects, poseOf, type EffectStyle, type Glow, type Pose } from "./effects";
 import { primitiveGeometry } from "./primitives";
 
 export interface SceneViewOptions {
   /** Draw editor aids: a marker for each light, and a box where a model is still loading. */
   helpers?: boolean;
+  /** The time now, in milliseconds. For tests; the browser's clock otherwise. */
+  clock?: () => number;
+}
+
+/** How a change handed to `sync` is shown. See effects.ts. */
+export interface SyncEffect {
+  readonly style: EffectStyle;
+  /** The user has asked their system for less motion. */
+  readonly still?: boolean;
 }
 
 /** Everything drawn for one node. */
@@ -65,6 +75,8 @@ export class SceneView {
   private readonly helpers: boolean;
   /** Whether the editor aids are shown right now. They are hidden while a game is played. */
   private aids = true;
+  private readonly effects = new ChangeEffects();
+  private readonly clock: () => number;
   private readonly stopListening: () => void;
 
   constructor(
@@ -73,14 +85,19 @@ export class SceneView {
     options: SceneViewOptions = {},
   ) {
     this.helpers = options.helpers ?? false;
+    this.clock = options.clock ?? (() => performance.now());
     this.root.name = "scene";
     target.add(this.root, this.ambient);
     target.background = this.background;
     this.stopListening = models.subscribe((assetId) => this.modelArrived(assetId));
   }
 
-  /** Brings the drawn objects in line with `scene`. Returns false if there was nothing to do. */
-  sync(scene: Scene): boolean {
+  /**
+   * Brings the drawn objects in line with `scene`. Returns false if there was nothing to do.
+   * With an `effect`, what was added grows in, what was removed shrinks away and what changed
+   * eases over, all of which `step` then plays; without one everything is simply there.
+   */
+  sync(scene: Scene, effect: SyncEffect = { style: "none" }): boolean {
     const previous = this.synced;
     if (scene === previous) return false;
     this.synced = scene;
@@ -92,20 +109,28 @@ export class SceneView {
     }
 
     if (scene.nodes !== previous?.nodes) {
+      const lively = effect.style !== "none";
+      const gone: Entry[] = [];
       for (const [id, entry] of this.entries) {
         if (findNode(scene, id)) continue;
-        this.discard(entry);
+        gone.push(entry);
         this.entries.delete(id);
       }
+      const created: Entry[] = [];
+      const altered: { entry: Entry; before: Pose }[] = [];
       const changed: Entry[] = [];
       for (const node of Object.values(scene.nodes)) {
         let entry = this.entries.get(node.id);
         if (entry?.node === node) continue;
         if (entry) {
+          // A node whose list of children is all that changed looks the same as before.
+          if (lively && !onlyChildrenDiffer(entry.node, node)) altered.push({ entry, before: poseOf(entry.holder, entry.material) });
+          else this.effects.forget(entry.holder);
           this.update(entry, entry.node, node);
         } else {
           entry = this.create(node);
           this.entries.set(node.id, entry);
+          created.push(entry);
         }
         changed.push(entry);
       }
@@ -114,9 +139,55 @@ export class SceneView {
         const parent = entry.node.parent === null ? this.root : this.entries.get(entry.node.parent)!.holder;
         if (entry.holder.parent !== parent) parent.add(entry.holder);
       }
+      // Shadows are fitted to the scene as the document has it, before any effect moves things.
       this.fitShadows();
+      this.play(effect, gone, created, altered);
     }
     return true;
+  }
+
+  /** Starts the effects for one change. Only the top of a group that was added or removed moves; what is inside rides along. */
+  private play(effect: SyncEffect, gone: Entry[], created: Entry[], altered: { entry: Entry; before: Pose }[]): void {
+    const leaving = new Set(gone);
+    const arriving = new Set(created);
+    const parentIn = (entry: Entry, set: Set<Entry>): Entry | undefined => [...set].find((other) => other.node.id === entry.node.parent);
+    const topsGone = gone.filter((entry) => !parentIn(entry, leaving));
+    const topsCreated = created.filter((entry) => !parentIn(entry, arriving));
+    const now = this.clock();
+    const options = { style: effect.style, still: effect.still ?? false, count: topsGone.length + topsCreated.length + altered.length };
+
+    for (const entry of gone) {
+      // What is leaving can no longer be clicked on.
+      delete entry.holder.userData.nodeId;
+      if (!topsGone.includes(entry)) this.effects.forget(entry.holder);
+    }
+    for (const top of topsGone) {
+      this.effects.leave(top.holder, now, options, () => {
+        for (const entry of gone) if (entry === top || isBeneath(entry.holder, top.holder)) this.discard(entry);
+      });
+    }
+    for (const { entry, before } of altered) this.effects.change(entry.holder, entry.material, before, now, options);
+    topsCreated.forEach((entry, index) => this.effects.enter(entry.holder, entry.material, now, { ...options, index }));
+  }
+
+  /** Moves the effects on to `now`, the time of the frame about to be drawn. Returns whether any are still going. */
+  step(now: number): boolean {
+    return this.effects.step(now);
+  }
+
+  /** The glows around what just changed, for the frame being drawn. */
+  glowing(): Glow[] {
+    return this.effects.glowing();
+  }
+
+  /** Runs `work` with the scene drawn as the document has it, whatever effects are part-way through. */
+  atRest<T>(work: () => T): T {
+    return this.effects.atRest(work);
+  }
+
+  /** Finishes every effect at once. */
+  settle(): void {
+    this.effects.settle();
   }
 
   /** The object that carries a node's transform, with the node's content and children beneath it. */
@@ -146,16 +217,19 @@ export class SceneView {
 
   /** The box around these nodes in scene space, or around the whole scene if none are given. */
   bounds(ids: readonly string[] = []): Box3 {
-    this.root.updateMatrixWorld(true);
-    const box = new Box3();
-    const targets = ids.length > 0 ? ids.map((id) => this.entries.get(id)?.holder) : [this.root];
-    for (const object of targets) {
-      if (!object) continue;
-      box.expandByObject(object);
-      // A node with nothing to draw still has a position worth framing.
-      if (object !== this.root) box.expandByPoint(object.getWorldPosition(new Vector3()));
-    }
-    return box;
+    // Measured as the document has it: an object still growing in is framed at its full size.
+    return this.effects.atRest(() => {
+      this.root.updateMatrixWorld(true);
+      const box = new Box3();
+      const targets = ids.length > 0 ? ids.map((id) => this.entries.get(id)?.holder) : [this.root];
+      for (const object of targets) {
+        if (!object) continue;
+        box.expandByObject(object);
+        // A node with nothing to draw still has a position worth framing.
+        if (object !== this.root) box.expandByPoint(object.getWorldPosition(new Vector3()));
+      }
+      return box;
+    });
   }
 
   /** Shows or hides the editor aids: the markers of lights and cameras, and the boxes of models still loading. */
@@ -172,6 +246,7 @@ export class SceneView {
    * are. `transforms` holds ten numbers for each ID: position, rotation as x, y, z, w, and scale.
    */
   pose(ids: readonly string[], transforms: Float32Array): void {
+    this.effects.settle();
     ids.forEach((id, index) => {
       const holder = this.entries.get(id)?.holder;
       if (!holder) return;
@@ -185,12 +260,14 @@ export class SceneView {
 
   /** Puts every drawn object back where its node says it is, after `pose` moved them. */
   unpose(): void {
+    this.effects.settle();
     for (const entry of this.entries.values()) this.place(entry, entry.node);
     this.fitShadows();
   }
 
   dispose(): void {
     this.stopListening();
+    this.effects.settle();
     for (const entry of this.entries.values()) this.discard(entry);
     this.entries.clear();
     this.target.remove(this.root, this.ambient);
@@ -316,6 +393,7 @@ export class SceneView {
   }
 
   private discard(entry: Entry): void {
+    this.effects.forget(entry.holder);
     entry.holder.removeFromParent();
     entry.material?.dispose();
     entry.light?.dispose();
@@ -372,6 +450,16 @@ export class SceneView {
       camera.updateProjectionMatrix();
     }
   }
+}
+
+function onlyChildrenDiffer(before: SceneNode, node: SceneNode): boolean {
+  const keys = new Set([...Object.keys(before), ...Object.keys(node)]) as Set<keyof SceneNode>;
+  return [...keys].every((key) => key === "children" || before[key] === node[key]);
+}
+
+function isBeneath(object: Object3D, ancestor: Object3D): boolean {
+  for (let current = object.parent; current; current = current.parent) if (current === ancestor) return true;
+  return false;
 }
 
 function paint(target: MeshStandardMaterial, material: Material): void {
