@@ -153,3 +153,82 @@ input {
 .finish-dot[data-finish="metal"] {
   background: linear-gradient(135deg, #f2f4f8, #8c93a8 55%, #c9ceda);
 }
+
+/*
+ * The scene tree, when an object was just added, changed or removed (see engine/render/effects.ts
+ * for the same change in the 3D view). A row lights up and fades; a new row also slides open,
+ * and a removed one is struck through and closes.
+ * `-a` and `-b` are the same animation under two names: a row that changes twice in a row
+ * goes from one name to the other, which is what starts the animation again.
+ */
+@keyframes row-lit-a {
+  from {
+    background-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
+    box-shadow: inset 2px 0 var(--color-accent);
+  }
+}
+
+@keyframes row-lit-b {
+  from {
+    background-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
+    box-shadow: inset 2px 0 var(--color-accent);
+  }
+}
+
+@keyframes row-open {
+  from {
+    min-height: 0;
+    max-height: 0;
+    padding-block: 0;
+    opacity: 0;
+    overflow: clip;
+  }
+  to {
+    max-height: 30px;
+    overflow: clip;
+  }
+}
+
+@keyframes row-close {
+  from {
+    max-height: 30px;
+  }
+  to {
+    min-height: 0;
+    max-height: 0;
+    padding-block: 0;
+    opacity: 0;
+  }
+}
+
+.row-lit-a,
+.row-new-a {
+  animation: row-lit-a var(--lit, 1300ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.row-lit-b,
+.row-new-b {
+  animation: row-lit-b var(--lit, 1300ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.row-leave {
+  overflow: clip;
+  animation: row-close 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Sliding open and closed is movement; lighting up is not, so that part stays for everyone. */
+@media (prefers-reduced-motion: no-preference) {
+  .row-new-a {
+    animation: row-lit-a var(--lit, 1300ms) cubic-bezier(0.22, 1, 0.36, 1), row-open 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .row-new-b {
+    animation: row-lit-b var(--lit, 1300ms) cubic-bezier(0.22, 1, 0.36, 1), row-open 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-leave {
+    display: none;
+  }
+}

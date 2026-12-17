@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Octane Change Effects</title>
+<meta name="claude:search" content="An interactive design mockup for the Octane 3D game editor showing how objects should appear, disappear and change when the AI agent edits a scene. A small 3D view with a scene tree, buttons to add, remove, move, resize and recolor objects, and a choice of four effect strengths to compare. Dark grey with an orange accent. Also called a motion study or animation prototype.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* One look, on purpose: Octane is dark grey with an orange accent and has no light theme. */
+:root {
+  color-scheme: dark;
+  --bg: #111215; --panel: #191B1F; --inset: #23252B; --hover: #2D3037; --ink: #EEEFF2; --dim: #9A9EAA; --line: #30333B; --edge: rgba(255, 255, 255, .2);
+  --accent: #FF8A3D; --accent-soft: #3D2A1E; --accent-text: #FFA467; --on-accent: #1F0E02;
+  --sky-top: #14161B; --sky-low: #272B35; --chip: rgba(25, 27, 31, .9); --lift: 0 4px 14px rgba(0, 0, 0, .35);
+  --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Set from script: how long a row stays lit, and the slow-motion factor. */
+  --flash: 1300ms; --row: 200ms;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 500 15px/1.55 var(--ui); }
+.page { max-width: 1240px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 56px; display: flex; flex-direction: column; gap: 22px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; }
+
+.eyebrow { font: 500 12px/1 var(--mono); color: var(--accent-text); margin: 0 0 8px; }
+h1 { font: 700 clamp(26px, 4vw, 36px)/1.1 var(--display); letter-spacing: -.01em; margin: 0 0 8px; text-wrap: balance; }
+.lead { margin: 0; max-width: 70ch; color: var(--dim); }
+h2 { font: 700 18px/1.2 var(--display); margin: 0 0 10px; }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end; }
+.group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.group > span { font: 500 11px/1 var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line); flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; color: var(--dim); font-weight: 600; cursor: pointer; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.row-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 8px; font-weight: 600; cursor: pointer; transition: background-color 120ms, border-color 120ms, transform 100ms; }
+.btn:hover { background: var(--hover); border-color: var(--edge); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.check { display: inline-flex; gap: 8px; align-items: center; padding: 6px 2px; cursor: pointer; color: var(--dim); font-weight: 600; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+
+/* The editor frame */
+.frame { display: grid; grid-template-columns: 200px minmax(0, 1fr) 230px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); box-shadow: var(--lift); }
+.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.side + .viewport { border-inline: 1px solid var(--line); }
+.side h3 { margin: 0; padding: 10px 12px; font: 600 11px/1 var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--line); }
+.viewport { position: relative; height: 480px; min-width: 0; background: linear-gradient(var(--sky-top), var(--sky-low)); }
+.viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.viewport canvas:active { cursor: grabbing; }
+.chip { position: absolute; left: 10px; bottom: 10px; padding: 4px 9px; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); font: 500 11px/1.4 var(--mono); color: var(--dim); pointer-events: none; }
+.fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--dim); }
+
+.rows { list-style: none; margin: 0; padding: 6px; overflow: auto; max-height: 440px; }
+.rows li { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--row) var(--ease-out), opacity var(--row) var(--ease-out); }
+.rows li > div { overflow: hidden; min-height: 0; }
+.rows li .label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; white-space: nowrap; }
+.rows li .dot { width: 9px; height: 9px; border-radius: 3px; flex: none; background: var(--dim); }
+.rows li.entering { grid-template-rows: 0fr; opacity: 0; }
+.rows li.leaving { grid-template-rows: 0fr; opacity: 0; }
+.rows li.leaving .label { text-decoration: line-through; color: var(--dim); }
+.rows li.lit .label { animation: lit var(--flash) var(--ease-out); }
+@keyframes lit { from { background: var(--accent-soft); box-shadow: inset 2px 0 var(--accent); color: var(--accent-text); } to { background: transparent; box-shadow: inset 2px 0 transparent; } }
+
+.steps { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 6px; overflow: auto; max-height: 250px; }
+.steps li { padding: 6px 9px; border-radius: 8px; background: var(--inset); font-size: 13px; line-height: 1.35; }
+.steps li small { display: block; color: var(--dim); font: 500 11px/1.4 var(--mono); }
+.steps:empty::after { content: "Nothing yet. Press a button above."; color: var(--dim); font-size: 13px; padding: 4px; }
+.picture { margin: 0; padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.picture img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--inset); display: block; }
+.picture figcaption { font-size: 12px; line-height: 1.4; color: var(--dim); }
+
+/* Notes */
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+.card p, .card li { color: var(--dim); margin: 0 0 8px; }
+.card ul { margin: 0; padding-left: 18px; }
+.card b { color: var(--ink); font-weight: 600; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 500 11px/1.4 var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+td { color: var(--dim); } td:first-child { color: var(--ink); font-weight: 600; }
+tr.pick td { color: var(--accent-text); }
+
+@media (max-width: 860px) {
+  .frame { grid-template-columns: 1fr; }
+  .side + .viewport { border-inline: 0; border-block: 1px solid var(--line); }
+  .viewport { height: 340px; }
+  .rows { max-height: 180px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <p class="eyebrow">octane · roadmap step 6 · mockup</p>
+    <h1>Show what changed</h1>
+    <p class="lead">Today an edit by the agent lands in a single frame. This page lets you try how it could look instead: press the buttons, switch between strengths, and slow it down. The scene's data still changes at once in every version; only the picture catches up.</p>
+  </header>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group"><span>Strength</span>
+      <div class="seg" id="strength">
+        <button data-v="today" aria-pressed="false">Today</button>
+        <button data-v="quiet" aria-pressed="false">Quiet</button>
+        <button data-v="clear" aria-pressed="true">Clear</button>
+        <button data-v="showy" aria-pressed="false">Showy</button>
+      </div>
+    </div>
+    <div class="group"><span>One change</span>
+      <div class="row-buttons">
+        <button class="btn" id="add">Add</button>
+        <button class="btn" id="remove">Remove</button>
+        <button class="btn" id="move">Move</button>
+        <button class="btn" id="resize">Resize</button>
+        <button class="btn" id="recolor">Recolor</button>
+      </div>
+    </div>
+    <div class="group"><span>Many at once</span>
+      <div class="row-buttons">
+        <button class="btn" id="forest">Add 14 trees in one call</button>
+        <button class="btn primary" id="turn">Play an agent turn</button>
+        <button class="btn" id="reset">Reset</button>
+      </div>
+    </div>
+    <div class="group"><span>Conditions</span>
+      <div class="row-buttons">
+        <label class="check"><input type="checkbox" id="slow"> Slow motion</label>
+        <label class="check"><input type="checkbox" id="reduce"> Reduce motion</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="frame" aria-label="Editor">
+    <aside class="side"><h3>Scene</h3><ul class="rows" id="rows"></ul></aside>
+    <div class="viewport"><canvas id="view" aria-label="3D view of the scene"></canvas><div class="chip" id="chip">Clear · drag to look around</div></div>
+    <aside class="side">
+      <h3>Agent's steps</h3>
+      <ul class="steps" id="steps"></ul>
+      <figure class="picture">
+        <img id="shot" alt="The picture the agent is given: the scene in its finished state">
+        <figcaption>What the agent sees if it takes a picture right now. Always the finished state, even in the middle of an effect. <button class="btn" id="snap" style="margin-top:6px">Take picture now</button></figcaption>
+      </figure>
+    </aside>
+  </section>
+
+  <section class="notes">
+    <div class="card">
+      <h2>What each strength does</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Strength</th><th>Appear</th><th>Change</th><th>Leave</th><th>Glow</th></tr></thead>
+        <tbody>
+          <tr><td>Today</td><td>instant</td><td>instant</td><td>instant</td><td>none</td></tr>
+          <tr><td>Quiet</td><td>180 ms, no bounce</td><td>160 ms</td><td>130 ms</td><td>faint, 0.5 s</td></tr>
+          <tr class="pick"><td>Clear</td><td>340 ms, small bounce</td><td>280 ms</td><td>190 ms</td><td>0.8 s</td></tr>
+          <tr><td>Showy</td><td>560 ms, drops in, ring</td><td>440 ms, overshoots</td><td>260 ms</td><td>1.2 s</td></tr>
+        </tbody>
+      </table></div>
+      <p style="margin-top:10px">My pick is <b>Clear</b>. Quiet is easy to miss when you are reading the chat; Showy is fun twice and tiring on a long turn.</p>
+    </div>
+    <div class="card">
+      <h2>The rules in every version</h2>
+      <ul>
+        <li><b>Data first.</b> The scene tree updates at once. Undo, saving and the agent's next step never wait.</li>
+        <li><b>Leaving is faster than arriving.</b> A removed object is gone in under 0.2 s, with a pale outline so you see what went.</li>
+        <li><b>Many at once fade together.</b> Over six objects in one call: a short ripple with no bounce, capped at about a quarter of a second in total.</li>
+        <li><b>The tree lights up too,</b> so a change off screen is still seen.</li>
+        <li><b>The agent's pictures show the finished state.</b> Try the button under the steps mid-effect.</li>
+        <li><b>Reduce motion:</b> nothing travels or grows; the glow and the lit row remain.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>To decide</h2>
+      <ul>
+        <li><b>Which strength,</b> or a mix (for example Clear, with Showy's ring only when an object is added).</li>
+        <li><b>Your own edits.</b> I'd give your adds and deletes the same grow and shrink, and keep your drags, resizes and color picks instant so nothing lags behind your hand.</li>
+        <li><b>Undo and redo.</b> I'd use Quiet for these whatever the main choice: they are pressed often and in bursts.</li>
+        <li><b>The glow's color.</b> Orange is also the selection outline. Here the glow fades and the selection stays, which keeps them apart; a different color is the alternative.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+let THREE;
+try { THREE = await import("https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"); }
+catch { const f = document.createElement("div"); f.className = "fail"; f.textContent = "The 3D library could not be loaded, so the view is empty. The page needs an internet connection."; $("view").replaceWith(f); throw new Error("three.js failed to load"); }
+
+// ---- Settings -------------------------------------------------------------------------
+const PRESETS = {
+  today: { add: 0,   over: 0,   drop: 0,   move: 0,   remove: 0,   glow: 0,    glowMs: 0,    ring: false, row: 0 },
+  quiet: { add: 180, over: 0,   drop: 0,   move: 160, remove: 130, glow: 0.45, glowMs: 520,  ring: false, row: 900 },
+  clear: { add: 340, over: 1.5, drop: 0,   move: 280, remove: 190, glow: 0.9,  glowMs: 800,  ring: false, row: 1300 },
+  showy: { add: 560, over: 2.8, drop: 1.4, move: 440, remove: 260, glow: 1,    glowMs: 1200, ring: true,  row: 1800 },
+};
+const NAMES = { today: "Today", quiet: "Quiet", clear: "Clear", showy: "Showy" };
+const state = { strength: "clear", speed: 1, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches };
+$("reduce").checked = state.reduce;
+const preset = () => PRESETS[state.strength];
+const BIG_BATCH = 6;
+const ACCENT = 0xff8a3d, PALE = 0xeeeff2;
+
+const outCubic = (t) => 1 - Math.pow(1 - t, 3);
+const inCubic = (t) => t * t * t;
+const back = (s) => (t) => 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
+const clamp01 = (t) => Math.min(1, Math.max(0, t));
+
+// ---- The view -------------------------------------------------------------------------
+const canvas = $("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+const look = { angle: 0.62, height: 7.2, distance: 16 };
+function placeCamera() {
+  camera.position.set(Math.sin(look.angle) * look.distance, look.height, Math.cos(look.angle) * look.distance);
+  camera.lookAt(0, 0.7, 0);
+}
+placeCamera();
+scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+sun.position.set(6, 10, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12 });
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x5f7a5a, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+new ResizeObserver(() => {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}).observe(canvas);
+
+let dragX = null;
+canvas.addEventListener("pointerdown", (e) => { dragX = e.clientX; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", (e) => { if (dragX === null) return; look.angle -= (e.clientX - dragX) * 0.008; dragX = e.clientX; placeCamera(); });
+for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, () => (dragX = null));
+
+// ---- Things in the scene --------------------------------------------------------------
+const flat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true });
+const KINDS = {
+  Box:   { color: "#4f8fe6", parts: (m) => [[new THREE.BoxGeometry(1, 1, 1), m, [0, 0.5, 0]]] },
+  Tree:  { color: "#3f9b5c", parts: (m) => [[new THREE.CylinderGeometry(0.12, 0.17, 0.7, 6), flat("#7a5536"), [0, 0.35, 0]], [new THREE.ConeGeometry(0.6, 1.3, 7), m, [0, 1.3, 0]]] },
+  Rock:  { color: "#8b8f99", parts: (m) => [[new THREE.DodecahedronGeometry(0.42), m, [0, 0.3, 0]]] },
+  House: { color: "#e8dcc4", parts: (m) => [[new THREE.BoxGeometry(1.6, 1.1, 1.4), m, [0, 0.55, 0]], [new THREE.ConeGeometry(1.3, 0.8, 4), flat("#c4553f"), [0, 1.5, 0], Math.PI / 4]] },
+};
+const COLORS = ["#4f8fe6", "#ff8a3d", "#e5484d", "#b07ce8", "#f2c744", "#2fa36b"];
+
+let objects = [], leaving = [], rings = [], counter = {};
+function make(kind, name) {
+  const def = KINDS[kind], main = flat(def.color), group = new THREE.Group();
+  const glowMaterial = new THREE.MeshBasicMaterial({ color: ACCENT, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false });
+  const hulls = [];
+  for (const [geometry, material, position, turn] of def.parts(main)) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(...position); if (turn) mesh.rotation.y = turn;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    const hull = new THREE.Mesh(geometry, glowMaterial);     // the glow: the same shape, a little larger, seen from inside
+    geometry.computeBoundingSphere();
+    hull.scale.setScalar(1 + 0.085 / geometry.boundingSphere.radius); hull.visible = false;
+    mesh.add(hull); hulls.push(hull); group.add(mesh);
+  }
+  counter[kind] = (counter[kind] ?? 0) + 1;
+  return { kind, name: name ?? (counter[kind] > 1 ? `${kind} ${counter[kind]}` : kind), group, main, glowMaterial, hulls, doc: null, shown: null, tween: null, glow: null, row: null };
+}
+const copy = (v) => ({ x: v.x, y: v.y, z: v.z, s: v.s, color: v.color.clone() });
+function show(o) {
+  o.group.position.set(o.shown.x, o.shown.y, o.shown.z);
+  o.group.scale.setScalar(Math.max(o.shown.s, 0.0001));
+  o.main.color.copy(o.shown.color);
+}
+
+// ---- Effects --------------------------------------------------------------------------
+let now = 0;   // a clock that slow motion slows down
+function tweenTo(o, to, ms, ease, delay = 0) {
+  if (ms <= 0) { o.tween = null; o.shown = copy(to); show(o); return; }
+  o.tween = { from: copy(o.shown), to: copy(to), start: now + delay, ms, ease };
+}
+function glow(o, peak, ms, color = ACCENT, delay = 0) {
+  if (peak <= 0) return;
+  o.glowMaterial.color.setHex(color);
+  o.glow = { start: now + delay, ms, peak };
+}
+function ring(x, z, delay) {
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0, depthWrite: false }));
+  mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.03, z); scene.add(mesh);
+  rings.push({ mesh, start: now + delay, ms: 620 });
+}
+function step(o) {
+  if (o.tween) {
+    const raw = clamp01((now - o.tween.start) / o.tween.ms), { from, to } = o.tween;
+    const k = o.tween.ease(raw), p = outCubic(raw);            // size may bounce; position never dips under the ground
+    o.shown.s = from.s + (to.s - from.s) * k;
+    o.shown.x = from.x + (to.x - from.x) * (from.s === 0 ? p : k);
+    o.shown.z = from.z + (to.z - from.z) * (from.s === 0 ? p : k);
+    o.shown.y = from.y + (to.y - from.y) * p;
+    o.shown.color.copy(from.color).lerp(to.color, p);
+    if (raw === 1) o.tween = null;
+    show(o);
+  }
+  if (o.glow) {
+    const raw = clamp01((now - o.glow.start) / o.glow.ms);
+    const opacity = now < o.glow.start ? 0 : o.glow.peak * (1 - outCubic(raw));
+    o.glowMaterial.opacity = opacity;
+    for (const hull of o.hulls) hull.visible = opacity > 0.01;
+    if (raw === 1) o.glow = null;
+  }
+}
+
+// ---- The scene tree and the steps -----------------------------------------------------
+const rows = $("rows"), steps = $("steps");
+function setRowTimes() {
+  document.documentElement.style.setProperty("--flash", `${preset().row / state.speed}ms`);
+  document.documentElement.style.setProperty("--row", `${(preset().row ? 200 : 0) / state.speed}ms`);
+}
+function light(li) { if (!preset().row) return; li.classList.remove("lit"); void li.offsetWidth; li.classList.add("lit"); }
+function addRow(o) {
+  const li = document.createElement("li"); li.innerHTML = `<div><div class="label"><span class="dot"></span><span></span></div></div>`;
+  li.querySelector(".dot").style.background = `#${o.doc.color.getHexString()}`; li.querySelector("span:last-child").textContent = o.name;
+  if (preset().row) { li.classList.add("entering"); requestAnimationFrame(() => requestAnimationFrame(() => li.classList.remove("entering"))); }
+  rows.append(li); o.row = li; light(li); li.scrollIntoView({ block: "nearest" });
+}
+function staticRow(name, color) {
+  const li = document.createElement("li"); li.innerHTML = `<div><div class="label"><span class="dot" style="background:${color}"></span><span>${name}</span></div></div>`; rows.append(li);
+}
+function removeRow(o) {
+  const li = o.row; if (!li) return;
+  if (!preset().row) return li.remove();
+  li.classList.add("leaving"); setTimeout(() => li.remove(), 220 / state.speed);
+}
+function say(text, detail) {
+  const li = document.createElement("li"); li.textContent = text;
+  if (detail) { const small = document.createElement("small"); small.textContent = detail; li.append(small); }
+  steps.prepend(li); while (steps.children.length > 7) steps.lastChild.remove();
+}
+
+// ---- The edits ------------------------------------------------------------------------
+// Each one changes the data first (`doc`, and the tree), then starts the effect that lets the picture catch up.
+function add(kind, x, z, batch, name) {
+  const p = preset(), o = make(kind, name);
+  o.doc = { x, y: 0, z, s: 1, color: new THREE.Color(KINDS[kind].color) };
+  objects.push(o); scene.add(o.group); addRow(o);
+  const big = batch && batch.count > BIG_BATCH;
+  const delay = batch ? batch.index * (big ? Math.min(30, 260 / batch.count) : 70) : 0;
+  if (p.add === 0 || state.reduce) {
+    o.shown = copy(o.doc); show(o);
+    if (state.reduce) glow(o, p.glow, p.glowMs);
+    return o;
+  }
+  o.shown = { ...copy(o.doc), s: 0, y: big ? 0 : p.drop }; show(o);
+  tweenTo(o, o.doc, big ? Math.min(p.add, 220) : p.add, big || !p.over ? outCubic : back(p.over), delay);
+  glow(o, big ? p.glow * 0.5 : p.glow, p.glowMs, ACCENT, delay);
+  if (p.ring && !big) ring(x, z, delay + p.add * 0.5);
+  return o;
+}
+function change(o, patch) {
+  const p = preset();
+  Object.assign(o.doc, patch);
+  if (patch.color) o.row.querySelector(".dot").style.background = `#${o.doc.color.getHexString()}`;
+  light(o.row);
+  if (p.move === 0 || state.reduce) { tweenTo(o, o.doc, 0); if (state.reduce) glow(o, p.glow, p.glowMs); return; }
+  tweenTo(o, o.doc, p.move, state.strength === "showy" ? back(1.6) : outCubic);
+  glow(o, p.glow, p.glowMs);
+}
+function remove(o) {
+  const p = preset();
+  objects = objects.filter((each) => each !== o); removeRow(o);
+  if (p.remove === 0 || state.reduce) { scene.remove(o.group); return; }
+  leaving.push(o);
+  tweenTo(o, { ...o.shown, s: 0 }, p.remove, inCubic);
+  glow(o, p.glow * 0.7, p.remove * 1.2, PALE);
+}
+
+// ---- Where new things go --------------------------------------------------------------
+let spots = [], seed = 7;
+const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+function refillSpots() {
+  spots = [];
+  for (let x = -5; x <= 5; x += 1.25) for (let z = -4.5; z <= 3.5; z += 1.25)
+    if (Math.hypot(x, z) > 1.6 && Math.hypot(x + 2.6, z + 1.6) > 1.9) spots.push([x + (random() - 0.5) * 0.5, z + (random() - 0.5) * 0.5]);
+  for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
+}
+const spot = () => { if (!spots.length) refillSpots(); return spots.pop(); };
+
+// ---- Buttons --------------------------------------------------------------------------
+let box, cycle = 0, turn = 0;
+function reset() {
+  turn++;
+  for (const o of [...objects, ...leaving]) scene.remove(o.group);
+  for (const r of rings) scene.remove(r.mesh);
+  objects = []; leaving = []; rings = []; counter = {}; seed = 7; refillSpots(); cycle = 0;
+  rows.replaceChildren(); steps.replaceChildren();
+  staticRow("Sun", "#fff4e0"); staticRow("Ground", "#5f7a5a");
+  const saved = state.strength; state.strength = "today";      // the starting scene just is there
+  box = add("Box", 0, 0); state.strength = saved; setRowTimes();
+}
+const others = () => objects.filter((o) => o !== box);
+$("add").onclick = () => { const kind = ["Tree", "Rock", "Tree", "House"][cycle++ % 4]; const o = add(kind, ...spot()); say(`Added ${o.name}`); };
+$("remove").onclick = () => { const o = others().at(-1); if (!o) return say("Nothing to remove", "add something first"); remove(o); say(`Removed ${o.name}`); };
+$("move").onclick = () => { const [x, z] = spot(); change(box, { x, z }); say("Moved Box"); };
+$("resize").onclick = () => { change(box, { s: box.doc.s > 1.2 ? 1 : 1.8 }); say("Resized Box"); };
+$("recolor").onclick = () => { const next = COLORS[(COLORS.indexOf(`#${box.doc.color.getHexString()}`) + 1) % COLORS.length]; change(box, { color: new THREE.Color(next) }); say("Recolored Box"); };
+$("forest").onclick = () => forest(14);
+function forest(count) { for (let index = 0; index < count; index++) add("Tree", ...spot(), { index, count }); say(`Added ${count} trees`, "one call, one undo step"); }
+$("reset").onclick = reset;
+$("snap").onclick = picture;
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms / state.speed));
+$("turn").onclick = async () => {
+  reset(); const mine = turn; const going = () => mine === turn;
+  say("You: “make a little village”");
+  await wait(700); if (!going()) return;
+  const house = add("House", -2.6, -1.6); say("Added House");
+  await wait(1000); if (!going()) return;
+  [[-4.3, -0.4], [-0.9, -3.1], [-3.6, 1.2]].forEach(([x, z], index) => add("Tree", x, z, { index, count: 3 })); say("Added 3 trees", "one call, one undo step");
+  await wait(1100); if (!going()) return;
+  change(box, { x: 2.2, z: 1.4 }); say("Moved Box");
+  await wait(900); if (!going()) return;
+  change(box, { color: new THREE.Color("#ff8a3d"), s: 1.5 }); say("Recolored and resized Box");
+  await wait(1000); if (!going()) return;
+  const rock = add("Rock", 3.6, -1.2); say("Added Rock");
+  await wait(1000); if (!going()) return;
+  remove(rock); say("Removed Rock", "it changed its mind");
+  await wait(900); if (!going()) return;
+  forest(12);
+  await wait(60); if (!going()) return;
+  picture(); say("Took a picture", "mid-effect: see below");
+  await wait(1300); if (!going()) return;
+  change(house, { s: 1.25 }); say("Resized House");
+};
+
+$("strength").onclick = (e) => {
+  const button = e.target.closest("button"); if (!button) return;
+  state.strength = button.dataset.v;
+  for (const each of $("strength").children) each.setAttribute("aria-pressed", String(each === button));
+  setRowTimes(); label();
+};
+$("slow").onchange = (e) => { state.speed = e.target.checked ? 0.25 : 1; setRowTimes(); label(); };
+$("reduce").onchange = (e) => { state.reduce = e.target.checked; label(); };
+function label() { $("chip").textContent = [NAMES[state.strength], state.speed < 1 && "quarter speed", state.reduce && "reduced motion", "drag to look around"].filter(Boolean).join(" · "); }
+
+// ---- The agent's picture: always the finished state ------------------------------------
+function picture() {
+  for (const o of objects) { o.group.position.set(o.doc.x, o.doc.y, o.doc.z); o.group.scale.setScalar(o.doc.s); o.main.color.copy(o.doc.color); for (const hull of o.hulls) hull.visible = false; }
+  for (const o of leaving) o.group.visible = false;
+  for (const r of rings) r.mesh.visible = false;
+  renderer.setClearColor(0x20232b, 1);                         // a picture has no page behind it
+  renderer.render(scene, camera);
+  $("shot").src = canvas.toDataURL("image/jpeg", 0.8);
+  renderer.setClearColor(0x000000, 0);
+  for (const o of objects) show(o);                            // back to the picture in progress
+  for (const o of leaving) o.group.visible = true;
+  for (const r of rings) r.mesh.visible = true;
+}
+
+// ---- The loop -------------------------------------------------------------------------
+let last = performance.now();
+function frame(time) {
+  now += Math.min(time - last, 100) * state.speed; last = time;
+  for (const o of objects) step(o);
+  for (const o of leaving) { step(o); if (!o.tween) scene.remove(o.group); }
+  leaving = leaving.filter((o) => o.tween);
+  for (const r of rings) {
+    const raw = clamp01((now - r.start) / r.ms), k = outCubic(raw);
+    r.mesh.scale.setScalar(0.4 + k * 1.5); r.mesh.material.opacity = now < r.start ? 0 : 0.85 * (1 - raw);
+    if (raw === 1) scene.remove(r.mesh);
+  }
+  rings = rings.filter((r) => now < r.start + r.ms);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+reset(); label();
+requestAnimationFrame((time) => { last = time; frame(time); picture(); });
+</script>
+</body>
+</html>
