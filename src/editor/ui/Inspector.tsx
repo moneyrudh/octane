@@ -49,9 +49,12 @@ function NodeInspector({ node }: { node: SceneNode }) {
   const setMaterial = (part: Partial<Material>) => editor.updateNode(node.id, { material: { ...material, ...part } }, `Change material of ${node.name}`);
   const setLight = (part: Partial<Light>) => light && editor.updateNode(node.id, { light: { ...light, ...part } }, `Change light of ${node.name}`);
   const { properties } = WORDS;
+  // What the agent has touched in the turn that is running is its own until the turn ends: it can be read here, not changed.
+  const locked = useEditorState((state) => state.locks.size > 0 && editor.isLocked(node.id));
 
   return (
-    <div className={PANEL}>
+    <div className={`${PANEL} ${locked ? "opacity-70" : ""}`} inert={locked}>
+      {locked && <p className="rounded-lg bg-accent-soft px-2.5 py-2 text-[12.5px]/[1.35] font-semibold text-accent-text">The agent is working on this. It unlocks when the agent finishes.</p>}
       <div className="flex items-center gap-1.5">
         <NodeThumb node={node} width={28} height={26} />
         <TextField label="Name" value={node.name} onCommit={(name) => editor.rename(node.id, name)} className={`${NAME_FIELD} ${TITLE} min-w-0 flex-1 bg-inset`} />

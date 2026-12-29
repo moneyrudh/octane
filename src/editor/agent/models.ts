@@ -109,6 +109,8 @@ export function modelTools(editor: Editor): AnyTool[] {
       const asset = builtAsset(scene, id);
       const stats = editor.library.stats(id);
       const users = usersOf(scene, id);
+      // Reading a program is the step before rewriting it: the objects it draws are the agent's from here.
+      editor.holdAsset(id);
       return [
         `Model asset ${id} (${JSON.stringify(asset.name)}), drawn by ${users.length === 0 ? "no object" : users.join(", ")}.`,
         ...(stats ? [measure({ stats })] : []),

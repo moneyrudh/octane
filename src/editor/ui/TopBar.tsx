@@ -14,6 +14,8 @@ export function TopBar() {
   const name = useEditorState((state) => state.scene.name);
   const undoLabel = useEditorState((state) => state.undoLabel);
   const redoLabel = useEditorState((state) => state.redoLabel);
+  // Undo shares one history with the agent, so it waits while the agent is in the middle of a turn.
+  const busy = useEditorState((state) => state.busy);
 
   return (
     <header className="flex shrink-0 items-center gap-2.5 border-b border-line bg-panel px-3 py-[9px]">
@@ -44,10 +46,10 @@ export function TopBar() {
 
       <div className="flex-1" />
       <PlayButton />
-      <IconButton label={undoLabel ? `Undo ${undoLabel}` : "Undo"} keys={`${MOD}Z`} align="end" disabled={!undoLabel} onClick={() => editor.undo()}>
+      <IconButton label={undoLabel ? `Undo ${undoLabel}` : "Undo"} keys={`${MOD}Z`} align="end" disabled={!undoLabel || busy} onClick={() => editor.undo()}>
         <UndoIcon />
       </IconButton>
-      <IconButton label={redoLabel ? `Redo ${redoLabel}` : "Redo"} keys={`${SHIFT}${MOD}Z`} align="end" disabled={!redoLabel} onClick={() => editor.redo()}>
+      <IconButton label={redoLabel ? `Redo ${redoLabel}` : "Redo"} keys={`${SHIFT}${MOD}Z`} align="end" disabled={!redoLabel || busy} onClick={() => editor.redo()}>
         <RedoIcon />
       </IconButton>
     </header>

@@ -454,3 +454,156 @@ describe("how a change is shown", () => {
     expect(touch(editor).stamp).toBe(first + 1);
   });
 });
+
+describe("the agent's turn", () => {
+  const sphere = (id: string, parent: string | null = null) => ({ type: "insert_nodes" as const, nodes: [{ ...starterScene().nodes.box!, id, name: id, parent, children: [] }], parent });
+  const positionOf = (editor: Editor, id: string) => findNode(editor.getState().scene, id)!.transform.position;
+
+  it("locks what the agent touches to the user until the turn ends, and nothing else", () => {
+    const { editor } = editorWith();
+    editor.beginTurn();
+    editor.executeForAgent({ type: "update_node", id: "box", patch: { transform: { position: [2, 0.5, 0] } } });
+
+    expect(editor.isLocked("box")).toBe(true);
+    expect(editor.isLocked("ground")).toBe(false);
+    editor.updateNode("box", { transform: { position: [9, 0.5, 0] } });
+    expect(positionOf(editor, "box")).toEqual([2, 0.5, 0]);
+    expect(editor.getState().notice?.text).toBe("Box is locked while the agent works on it.");
+    // What the agent has not touched is still the user's.
+    editor.updateNode("ground", { name: "Lawn" });
+    expect(findNode(editor.getState().scene, "ground")!.name).toBe("Lawn");
+
+    editor.endTurn();
+    expect(editor.isLocked("box")).toBe(false);
+    editor.updateNode("box", { transform: { position: [9, 0.5, 0] } });
+    expect(positionOf(editor, "box")).toEqual([9, 0.5, 0]);
+  });
+
+  it("locks everything inside a group the agent holds, and the groups it would be removed with", () => {
+    const { editor } = editorWith(tree({ outer: null, held: "outer", inner: "held", other: null }));
+    editor.beginTurn();
+    editor.executeForAgent({ type: "update_node", id: "held", patch: { name: "Held" } });
+
+    expect(editor.isLocked("inner")).toBe(true);
+    expect(editor.isLocked("outer")).toBe(false);
+    editor.updateNode("inner", { name: "x" });
+    expect(findNode(editor.getState().scene, "inner")!.name).toBe("INNER");
+    // Deleting the group around it would take the agent's object with it.
+    editor.select(["outer"]);
+    editor.deleteSelection();
+    expect(findNode(editor.getState().scene, "outer")).toBeDefined();
+    // Nothing can be put into it either.
+    expect(editor.execute(sphere("extra", "held"))).toBe(false);
+  });
+
+  it("locks what the agent adds", () => {
+    const { editor } = editorWith();
+    editor.beginTurn();
+    editor.executeForAgent(sphere("ball"));
+    expect(editor.isLocked("ball")).toBe(true);
+  });
+
+  it("locks what the agent takes hold of before changing it, and only during a turn", () => {
+    const { editor } = editorWith();
+    editor.hold(["box"]);
+    expect(editor.isLocked("box")).toBe(false);
+
+    editor.beginTurn();
+    editor.hold(["box", "no-such-object"]);
+    expect([...editor.getState().locks]).toEqual(["box"]);
+    editor.updateNode("box", { name: "Crate" });
+    expect(findNode(editor.getState().scene, "box")!.name).toBe("Box");
+  });
+
+  it("locks every object that uses a script the agent reads or rewrites", () => {
+    const { editor } = editorWith();
+    expect(editor.execute({ type: "add_asset", asset: { id: "spin", type: "script", name: "Spin", code: "function update() {}" } })).toBe(true);
+    editor.updateNode("box", { scripts: [{ asset: "spin", props: {} }] });
+    expect(findNode(editor.getState().scene, "box")!.scripts).toHaveLength(1);
+
+    editor.beginTurn();
+    editor.holdAsset("spin");
+    expect([...editor.getState().locks]).toEqual(["box"]);
+    editor.endTurn();
+
+    editor.beginTurn();
+    editor.executeForAgent({ type: "update_asset", id: "spin", patch: { code: "// faster" } });
+    expect([...editor.getState().locks]).toEqual(["box"]);
+  });
+
+  it("holds undo and redo until the turn is over", () => {
+    const { editor } = editorWith();
+    editor.updateNode("box", { name: "Crate" });
+    editor.beginTurn();
+    editor.undo();
+    expect(findNode(editor.getState().scene, "box")!.name).toBe("Crate");
+    expect(editor.getState().notice?.text).toContain("Undo waits");
+    editor.endTurn();
+    editor.undo();
+    expect(findNode(editor.getState().scene, "box")!.name).toBe("Box");
+  });
+
+  it("keeps what the user did during the turn, to tell the agent once", () => {
+    const { editor } = editorWith();
+    editor.beginTurn();
+    editor.beginGesture();
+    for (const x of [1, 2, 3]) editor.transform([{ id: "box", transform: { position: [x, 0.5, 0] } }]);
+    editor.endGesture();
+    editor.select(["ground"]);
+    editor.deleteSelection();
+
+    expect(editor.takeUserEdits()).toEqual(["Move Box", "Delete Ground"]);
+    expect(editor.takeUserEdits()).toEqual([]);
+  });
+
+  it("refuses the agent's change to an object the user changed since the agent last saw it, once", () => {
+    const { editor } = editorWith();
+    editor.beginTurn();
+    editor.updateNode("box", { transform: { position: [5, 0.5, 0] } }, "Move Box");
+    const change = { type: "update_node" as const, id: "box", patch: { transform: { position: [-5, 0.5, 0] as const } } };
+
+    expect(() => editor.executeForAgent(change)).toThrow(/the user changed this while you were working. Box \(box\): Move Box/);
+    expect(positionOf(editor, "box")).toEqual([5, 0.5, 0]);
+    // Now it has been told, so the same call goes through if it is sent again.
+    editor.executeForAgent(change);
+    expect(positionOf(editor, "box")).toEqual([-5, 0.5, 0]);
+  });
+
+  it("lets the agent act on what the user changed once the agent has been told", () => {
+    const { editor } = editorWith();
+    editor.beginTurn();
+    editor.updateNode("box", { name: "Crate" });
+    editor.takeUserEdits();
+    editor.executeForAgent({ type: "update_node", id: "box", patch: { name: "Chest" } });
+    expect(findNode(editor.getState().scene, "box")!.name).toBe("Chest");
+  });
+
+  it("takes back a whole turn as one undo step, and leaves what the user did meanwhile", () => {
+    const { editor } = editorWith();
+    editor.beginTurn();
+    editor.executeForAgent(sphere("ball"));
+    editor.updateNode("ground", { name: "Lawn" });
+    editor.executeForAgent({ type: "update_node", id: "box", patch: { name: "Crate" } });
+    editor.endTurn(false);
+    expect(editor.getState().lastTurn).toEqual({ steps: 2, finished: false });
+
+    expect(editor.undoTurn()).toBe(true);
+    const { scene, lastTurn, undoLabel } = editor.getState();
+    expect(findNode(scene, "ball")).toBeUndefined();
+    expect(findNode(scene, "box")!.name).toBe("Box");
+    expect(findNode(scene, "ground")!.name).toBe("Lawn");
+    expect(lastTurn).toBeUndefined();
+    expect(undoLabel).toBe("Undo the agent's turn");
+    // And that can be undone in turn.
+    editor.undo();
+    expect(findNode(editor.getState().scene, "ball")).toBeDefined();
+  });
+
+  it("offers nothing to take back after a turn that changed nothing", () => {
+    const { editor } = editorWith();
+    editor.beginTurn();
+    editor.endTurn();
+    expect(editor.getState().lastTurn).toBeUndefined();
+    expect(editor.undoTurn()).toBe(false);
+  });
+});

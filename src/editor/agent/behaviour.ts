@@ -68,6 +68,7 @@ export function behaviourTools(editor: Editor, host: ToolHost): AnyTool[] {
       const scene = sceneNow();
       const asset = scriptAsset(scene, id);
       const users = usersOf(scene, id);
+      editor.holdAsset(id);
       return [`Script asset ${id} (${JSON.stringify(asset.name)}), run by ${users.length === 0 ? "no object" : users.join(", ")}.`, "Its code:", asset.code].join("\n");
     },
   });

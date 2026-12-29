@@ -5,10 +5,11 @@
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { SNAP, type GizmoMode } from "../../engine/render/gizmo";
+import type { Hold } from "../../engine/render/hold";
 import { Viewport } from "../../engine/render/Viewport";
 import type { Scene } from "../../engine/scene/doc";
 import { useEditor, useEditorState, usePlay, usePlayState } from "../hooks";
-import type { Tool } from "../store";
+import type { Preview, Tool } from "../store";
 import { WORDS } from "../words";
 import { BUTTON, BUTTON_BASE, BUTTON_MAIN, Key, SEGMENT, SEGMENTS, Tip } from "./buttons";
 import { ASSET_DRAG, carriesFiles } from "./files";
@@ -26,6 +27,14 @@ const TOOLS: readonly { tool: Tool; keys: string; icon: ReactNode }[] = [
 
 /** The step each tool snaps to, as shown on the Snap button. Selecting has nothing to snap. */
 const STEPS: Record<Tool, string | undefined> = { select: undefined, move: String(SNAP.translate), rotate: `${SNAP.rotateDegrees}°`, scale: String(SNAP.scale) };
+
+/** What the agent holds, for the view: the nodes it has touched this turn, and the previews of what it is writing. */
+function holds(locks: ReadonlySet<string>, preview: Preview | undefined): ReadonlyMap<string, Hold> {
+  const held = new Map<string, Hold>();
+  for (const id of locks) held.set(id, { preview: false });
+  for (const id of preview?.tops ?? []) held.set(id, { preview: true });
+  return held;
+}
 
 let webgl: boolean | undefined;
 
@@ -64,13 +73,20 @@ export function ViewportPanel() {
     }
     // Straight from the store to the view, without a React render in between: during a drag
     // this runs on every pointer move.
-    // The scene the view last drew. A change is shown with its effect only if the view saw
-    // what came before it: a scene the view meets for the first time is simply there.
-    let shown: Scene | undefined;
+    // What the view last drew. A change is shown with its effect only if the view saw what
+    // came before it: a scene the view meets for the first time is simply there.
+    let last: { scene: Scene; preview: Preview | undefined; locks: ReadonlySet<string>; held: ReadonlyMap<string, Hold> } | undefined;
     const show = () => {
-      const { scene, selection, tool, space, snap, touch } = editor.getState();
-      view.update({ scene, selection, mode: MODES[tool], space, snap, effect: touch && touch.before === shown ? touch.style : "none" });
-      shown = scene;
+      const { scene, selection, tool, space, snap, touch, preview, locks } = editor.getState();
+      // A change to the document is shown as that change calls for. A change to the previews
+      // alone, which are not in the document, always gets the full effect: one more object
+      // the agent has written grows in, and previews of a call that failed shrink away.
+      const effect = scene !== last?.scene ? (touch && touch.before === last?.scene ? touch.style : "none") : preview !== last?.preview ? "clear" : "none";
+      const held = last && locks === last.locks && preview?.ids === last.preview?.ids ? last.held : holds(locks, preview);
+      // The agent's objects are locked to the user, so they get no handles to drag.
+      const mode = selection.some((id) => editor.isLocked(id)) ? null : MODES[tool];
+      view.update({ scene: preview?.scene ?? scene, selection, mode, space, snap, effect, skip: touch && scene !== last?.scene ? new Set(touch.landed) : undefined, held });
+      last = { scene, preview, locks, held };
     };
     show();
     const stop = editor.subscribe(show);

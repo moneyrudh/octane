@@ -49,6 +49,18 @@ interface LeavingRow {
   before: string | null;
 }
 
+/** The lock on a row the agent holds. A bar of light crosses it, and it alone: the name is left as it is. */
+function AgentLock() {
+  return (
+    <span className="agent-lock" role="img" aria-label="Locked while the agent works" title="Locked while the agent works">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2M4.5 7h7A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7z" />
+      </svg>
+      <i />
+    </span>
+  );
+}
+
 /** The rows to light up for a change: each touched node, or the closed node it is folded away in. */
 function litRows(touch: Touch, scene: Scene, rows: readonly TreeRow[]): Set<string> {
   const visible = new Set(rows.map((row) => row.node.id));
@@ -94,6 +106,9 @@ export function SceneTree() {
   const editor = useEditor();
   const scene = useEditorState((state) => state.scene);
   const selection = useEditorState((state) => state.selection);
+  // What the agent holds in the turn that is running, and what it is still writing.
+  const locks = useEditorState((state) => state.locks);
+  const preview = useEditorState((state) => state.preview);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; node: string | null } | null>(null);
@@ -112,7 +127,7 @@ export function SceneTree() {
   // Two names for the same animation: going from one to the other is what starts it again.
   const turn = shown && shown.stamp % 2 === 0 ? "a" : "b";
   const leavingRow = (row: LeavingRow) => (
-    <div key={`leaving-${row.node.id}`} aria-hidden="true" style={{ marginLeft: row.depth * INDENT }} className="row-leave pointer-events-none flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold text-dim line-through">
+    <div key={`leaving-${row.node.id}`} aria-hidden="true" style={{ marginLeft: row.depth * INDENT }} className="row-leave pointer-events-none mb-[3px] flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold text-dim line-through">
       <span className="w-3.5 shrink-0" />
       <span className="flex shrink-0 opacity-50">
         <NodeThumb node={row.node} width={20} height={18} />
@@ -327,8 +342,10 @@ export function SceneTree() {
           const isSelected = selected.has(node.id);
           const mark = drop?.row === node.id ? drop.zone : undefined;
           // A row that is new slides open as well as lighting up.
+          // A node that was on screen as a preview is already known: it neither slides open nor lights up.
+          const landed = shown?.landed.includes(node.id) ?? false;
           const isNew = shown !== null && shown.ids.includes(node.id) && !findNode(shown.before, node.id);
-          const flash = lit?.has(node.id) ? `row-${isNew ? "new" : "lit"}-${turn}` : "";
+          const flash = lit?.has(node.id) && !landed ? `row-${isNew ? "new" : "lit"}-${turn}` : "";
           return (
             <Fragment key={node.id}>
             {leaving.filter((row) => row.before === node.id).map(leavingRow)}
@@ -338,9 +355,9 @@ export function SceneTree() {
               aria-level={depth + 1}
               aria-expanded={node.children.length > 0 ? row.open : undefined}
               data-node={node.id}
-              draggable={renaming !== node.id}
+              draggable={renaming !== node.id && !locks.has(node.id)}
               style={{ marginLeft: depth * INDENT }}
-              className={`group relative flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold ${
+              className={`group relative mb-[3px] flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold ${
                 isSelected ? "bg-accent-soft text-accent-text" : "hover:bg-inset"
               } ${mark === "inside" ? "ring-1 ring-accent ring-inset" : ""} ${flash}`}
               onClick={(event) => onRowClick(event, node.id)}
@@ -397,6 +414,7 @@ export function SceneTree() {
               ) : (
                 <span className={`min-w-0 flex-1 truncate ${row.hidden ? "opacity-50" : ""}`}>{node.name}</span>
               )}
+              {locks.has(node.id) && <AgentLock />}
               <button
                 type="button"
                 tabIndex={-1}
@@ -421,6 +439,23 @@ export function SceneTree() {
           );
         })}
         {leaving.filter((row) => row.before === null).map(leavingRow)}
+        {preview?.tops.map((id) => {
+          // What the agent is writing right now. It is not in the scene yet, so it cannot be selected or edited.
+          const node = findNode(preview.scene, id);
+          return (
+            node && (
+              <div key={`preview-${id}`} className="row-arrive mb-[3px] flex min-h-[30px] items-center gap-1.5 rounded-lg py-[3px] pr-1 pl-1 text-[13.5px]/[1.2] font-semibold">
+                <span className="w-3.5 shrink-0" />
+                <span className="flex shrink-0">
+                  <NodeThumb node={node} width={20} height={18} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{node.name}</span>
+                <AgentLock />
+                <span className="size-6 shrink-0" />
+              </div>
+            )
+          );
+        })}
         {drop?.row === null && <div className="pointer-events-none mx-2 h-0.5 rounded bg-accent" />}
         {rows.length === 0 && <p className="px-2 py-1 text-dim">Nothing here yet. Add something from the shelf under the view.</p>}
       </div>

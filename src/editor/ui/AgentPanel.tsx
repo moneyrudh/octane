@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import type { PendingQuestion } from "../agent/session";
 import { canSee, isReady, PROVIDER_IDS, PROVIDERS, type AgentSettings, type ProviderId } from "../agent/settings";
 import { threadItems, type ThreadItem } from "../agent/thread";
-import { useAgent, useAgentSettings, useAgentState, useEditor } from "../hooks";
+import { useAgent, useAgentSettings, useAgentState, useEditor, useEditorState } from "../hooks";
 import { WORDS } from "../words";
 import { BUTTON, BUTTON_MAIN, HEADING } from "./buttons";
 import { SelectField, Switch } from "./fields";
@@ -57,6 +57,8 @@ export function AgentPanel() {
 
 function Chat() {
   const { session } = useAgent();
+  const editor = useEditor();
+  const lastTurn = useEditorState((state) => state.lastTurn);
   const events = useAgentState((state) => state.events);
   const running = useAgentState((state) => state.running);
   const streaming = useAgentState((state) => state.streaming);
@@ -98,6 +100,21 @@ function Chat() {
               {idea}
             </button>
           ))}
+        </div>
+      )}
+      {lastTurn && !running && (
+        // What the agent's last turn did can be taken back as a whole. After a turn that was
+        // stopped or failed, it can also be picked up where it left off.
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-[12.5px]/[1.3] text-dim">
+          <span className="min-w-0 flex-1">{lastTurn.finished ? "" : "The agent stopped part-way. "}{lastTurn.steps === 1 ? "It made 1 change." : `It made ${lastTurn.steps} changes.`}</span>
+          {!lastTurn.finished && (
+            <button type="button" className={`${BUTTON_MAIN} px-2.5 py-1.5 text-[12.5px]/none`} onClick={() => void session.send("Continue from where you stopped.")}>
+              Continue
+            </button>
+          )}
+          <button type="button" className={`${BUTTON} px-2.5 py-1.5 text-[12.5px]/none`} onClick={() => editor.undoTurn()}>
+            Undo this turn
+          </button>
         </div>
       )}
       <form className="flex shrink-0 items-end gap-1.5" onSubmit={submit}>

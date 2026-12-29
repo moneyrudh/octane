@@ -2,11 +2,12 @@
 // turn that is running, if one is. The chat panel shows this state and calls these methods.
 // Nothing here touches React or the DOM, so it runs in tests with a scripted model.
 
-import { EventLog, runTurn, type Limits, type Provider, type SessionEvent, type StreamDelta, type TurnResult } from "../../agent";
+import { EventLog, runTurn, type AnyTool, type Limits, type Provider, type SessionEvent, type StreamDelta, type TurnResult } from "../../agent";
 import type { PlaySession } from "../play";
 import type { Editor } from "../store";
 import { WORDS } from "../words";
 import { editorState } from "./describe";
+import { AddPreview } from "./preview";
 import { systemPrompt } from "./prompt";
 import { sceneTools, type Question } from "./tools";
 
@@ -53,6 +54,8 @@ export class AgentSession {
   private turn: AbortController | undefined;
   private waiting: { question: PendingQuestion; resolve: (answer: string) => void }[] = [];
   private questions = 0;
+  /** The `add_objects` calls being written right now, by call id. See preview.ts. */
+  private previews = new Map<string, AddPreview>();
 
   constructor(
     private readonly editor: Editor,
@@ -99,11 +102,14 @@ export class AgentSession {
     const turn = new AbortController();
     this.turn = turn;
     this.set({ running: true, streaming: NOTHING_YET });
+    // From here until the turn ends, however it ends, what the agent touches is locked to the user.
+    this.editor.beginTurn();
+    let finished = false;
     try {
-      return await runTurn({
+      const result = await runTurn({
         log: this.current,
         providers,
-        tools: sceneTools(this.editor, { ask: (question, signal) => this.ask(question, signal), play: this.options.play }),
+        tools: sceneTools(this.editor, { ask: (question, signal) => this.ask(question, signal), play: this.options.play }).map((tool) => this.withUserEdits(tool)),
         system: systemPrompt(WORDS),
         userText,
         // The scene as it is at this moment: the user may have edited it by hand since the last turn.
@@ -113,7 +119,11 @@ export class AgentSession {
         limits: this.options.limits,
         sleep: this.options.sleep,
       });
+      finished = result.status === "done";
+      return result;
     } finally {
+      this.previews.clear();
+      this.editor.endTurn(finished);
       this.turn = undefined;
       this.waiting = [];
       this.set({ running: false, streaming: undefined, question: undefined });
@@ -148,6 +158,10 @@ export class AgentSession {
     this.stopLogging = log.subscribe((event) => {
       // A finished response replaces what was streamed of it, and a retry starts the response again.
       const startsOver = event.type === "assistant_message" || (event.type === "notice" && event.code === "retry");
+      // A response that is thrown away to be tried again takes its previews with it.
+      if (event.type === "notice" && event.code === "retry") this.dropPreviews();
+      // A call that has been answered is over, whether it landed or not: so is its preview.
+      if (event.type === "tool_result" && this.previews.delete(event.toolCallId)) this.editor.setDraft(event.toolCallId, [], [], 0);
       this.set({ events: [...log.all()], ...(startsOver && this.state.running && { streaming: NOTHING_YET }) });
       for (const listener of this.logListeners) listener(log);
     });
@@ -156,8 +170,33 @@ export class AgentSession {
   private streamed(delta: StreamDelta): void {
     const streaming = this.state.streaming ?? NOTHING_YET;
     if (delta.type === "text") this.set({ streaming: { ...streaming, text: streaming.text + delta.text } });
-    else if (delta.type === "tool_call_started") this.set({ streaming: { ...streaming, tool: delta.name } });
+    else if (delta.type === "tool_call_started") {
+      if (delta.name === "add_objects") this.previews.set(delta.id, new AddPreview(this.editor, delta.id));
+      this.set({ streaming: { ...streaming, tool: delta.name } });
+    } else if (delta.type === "tool_call_input") this.previews.get(delta.id)?.feed(delta.json);
     // Reasoning is not shown; the panel already says the agent is thinking.
+  }
+
+  private dropPreviews(): void {
+    for (const call of this.previews.keys()) this.editor.setDraft(call, [], [], 0);
+    this.previews.clear();
+  }
+
+  /**
+   * The same tool, with one addition: what the user did by hand since the agent was last told
+   * is added to its answer. That is how the agent learns of edits made in the middle of its turn.
+   */
+  private withUserEdits(tool: AnyTool): AnyTool {
+    return {
+      ...tool,
+      run: async (input: unknown, context) => {
+        const output = (await tool.run(input, context));
+        const edits = this.editor.takeUserEdits();
+        if (edits.length === 0) return output;
+        const note = `\n\nWhile you were working, the user: ${edits.join("; ")}. Their changes stand.`;
+        return typeof output === "string" ? output + note : { ...output, text: output.text + note };
+      },
+    };
   }
 
   private ask(question: Question, signal: AbortSignal): Promise<string> {

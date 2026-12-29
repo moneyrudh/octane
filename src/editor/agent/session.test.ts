@@ -36,6 +36,63 @@ describe("a turn in the editor", () => {
     expect(findNode(editor.getState().scene, "box")!.material!.color).toBe("#4f8fe6");
   });
 
+  it("tells the model what the user did by hand in the middle of its turn, with the next tool result", async () => {
+    const now: { editor?: ReturnType<typeof sessionWith>["editor"] } = {};
+    const { editor, session, requests } = sessionWith([
+      [call("a", "update_objects", { changes: [{ id: "box", color: "#e5484d" }] })],
+      // While the model is deciding what to do next, the user renames the ground.
+      () => {
+        now.editor!.updateNode("ground", { name: "Lawn" }, "Rename Ground");
+        return Promise.resolve([call("b", "get_scene")]);
+      },
+      [text("Done.")],
+    ]);
+    now.editor = editor;
+    await session.send("make the box red");
+
+    const results = requests[2]!.messages.flatMap((message) => (message.role === "tool" ? message.results.map((result) => result.content) : []));
+    expect(results[0]).not.toContain("While you were working");
+    expect(results[1]).toMatch(/While you were working, the user: Rename Ground\. Their changes stand\.$/);
+  });
+
+  it("locks what the agent changed while its turn runs, and unlocks it when the turn ends however it ends", async () => {
+    let lockedMidTurn: boolean | undefined;
+    const now: { editor?: ReturnType<typeof sessionWith>["editor"] } = {};
+    const { editor, session } = sessionWith([
+      [call("a", "update_objects", { changes: [{ id: "box", color: "#e5484d" }] })],
+      () => {
+        lockedMidTurn = now.editor!.isLocked("box") && now.editor!.getState().busy;
+        return Promise.reject(new Error("the connection dropped"));
+      },
+    ]);
+    now.editor = editor;
+    const result = await session.send("make the box red");
+
+    expect(result?.status).toBe("error");
+    expect(lockedMidTurn).toBe(true);
+    expect(editor.getState()).toMatchObject({ busy: false, lastTurn: { steps: 1, finished: false } });
+    expect(editor.isLocked("box")).toBe(false);
+  });
+
+  it("locks an object from the moment the agent reads it closely, and nothing when it reads the whole scene", async () => {
+    const seen: string[][] = [];
+    const now: { editor?: ReturnType<typeof sessionWith>["editor"] } = {};
+    const look = () => {
+      seen.push([...now.editor!.getState().locks]);
+      return Promise.resolve([]);
+    };
+    const { editor, session } = sessionWith([
+      [call("a", "get_scene")],
+      async () => [...(await look()), call("b", "get_scene", { id: "box" })],
+      async () => [...(await look()), text("Read it.")],
+    ]);
+    now.editor = editor;
+    await session.send("look at the box");
+
+    expect(seen).toEqual([[], ["box"]]);
+    expect(editor.getState().locks.size).toBe(0);
+  });
+
   it("tells the model about edits the user made by hand between turns", async () => {
     const { editor, session, requests } = sessionWith([[text("ok")], [text("ok")]]);
     await session.send("hello");

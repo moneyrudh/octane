@@ -19,6 +19,7 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   /* Set from script: how long a row stays lit, and the slow-motion factor. */
   --flash: 1300ms; --row: 200ms;
+  --lock-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M5.5 7V5a2.5 2.5 0 0 1 5 0v2M4.5 7h7A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7z'/%3E%3C/svg%3E");
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
@@ -47,6 +48,9 @@ h2 { font: 700 18px/1.2 var(--display); margin: 0 0 10px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { filter: brightness(1.08); }
 .check { display: inline-flex; gap: 8px; align-items: center; padding: 6px 2px; cursor: pointer; color: var(--dim); font-weight: 600; }
+.slide { display: flex; align-items: center; gap: 10px; padding: 6px 2px; }
+.slide input { accent-color: var(--accent); width: 170px; margin: 0; }
+.slide output { font: 500 13px/1 var(--mono); color: var(--ink); min-width: 4ch; font-variant-numeric: tabular-nums; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 
 /* The editor frame */
@@ -60,7 +64,7 @@ h2 { font: 700 18px/1.2 var(--display); margin: 0 0 10px; }
 .chip { position: absolute; left: 10px; bottom: 10px; padding: 4px 9px; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); font: 500 11px/1.4 var(--mono); color: var(--dim); pointer-events: none; }
 .fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--dim); }
 
-.rows { list-style: none; margin: 0; padding: 6px; overflow: auto; max-height: 440px; }
+.rows { list-style: none; margin: 0; padding: 6px; overflow: auto; max-height: 440px; display: flex; flex-direction: column; gap: 3px; }
 .rows li { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--row) var(--ease-out), opacity var(--row) var(--ease-out); }
 .rows li > div { overflow: hidden; min-height: 0; }
 .rows li .label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; white-space: nowrap; }
@@ -69,6 +73,51 @@ h2 { font: 700 18px/1.2 var(--display); margin: 0 0 10px; }
 .rows li.leaving { grid-template-rows: 0fr; opacity: 0; }
 .rows li.leaving .label { text-decoration: line-through; color: var(--dim); }
 .rows li.lit .label { animation: lit var(--flash) var(--ease-out); }
+/* The lock at the right end of a row the agent holds. Only the lock is lit; the name is left alone. */
+.rows li .lock { position: relative; margin-left: auto; display: none; width: 14px; height: 14px; flex: none; }
+.rows li.locked .lock { display: block; }
+.lock svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.lock .base { stroke: var(--dim); }
+.lock .trace, .lock .sweep { display: none; }
+/* Lock sweep: a bar of orange light crosses from left to right, seen only where the lock's outline is. */
+body[data-rows="sweep"] .lock .sweep { display: block; position: absolute; inset: 0;
+  background: linear-gradient(135deg, transparent 43%, var(--accent) 43%, var(--accent) 57%, transparent 57%) 115% 115% / 300% 300% no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M5.5 7V5a2.5 2.5 0 0 1 5 0v2M4.5 7h7A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M5.5 7V5a2.5 2.5 0 0 1 5 0v2M4.5 7h7A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: locksweep calc(2800ms * var(--slow, 1)) linear infinite; }
+/* The bar starts and ends only just off the lock, so the wait between passes is short. */
+@keyframes locksweep { to { background-position: -15% -15%; } }
+/* Lock stretch: the same light, but it reaches out before it lets go. Its front edge sets off first and the
+   back edge catches up, easing in and out, as the whole thing crosses from top left to bottom right. */
+body[data-rows="stretch"] .lock .sweep { display: block; position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask: var(--lock-mask) center / contain no-repeat; mask: var(--lock-mask) center / contain no-repeat; }
+body[data-rows="stretch"] .lock .sweep::before { content: ""; position: absolute; top: -60%; bottom: -60%; left: -40%; right: 140%; background: var(--accent); rotate: 35deg;
+  animation: lockfront calc(2800ms * var(--slow, 1)) cubic-bezier(0.65, 0, 0.35, 1) infinite, lockback calc(2800ms * var(--slow, 1)) cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+@keyframes lockfront { 0% { right: 140%; } 55%, 100% { right: -40%; } }
+@keyframes lockback { 0%, 30% { left: -40%; } 90%, 100% { left: 140%; } }
+body[data-rows="stretch"] .lock .base { stroke: color-mix(in srgb, var(--ink) 13%, transparent); }
+/* Lock trace: a short stroke of orange runs round the outline, over and over. */
+body[data-rows="trace"] .lock .trace { display: block; stroke: var(--accent); stroke-dasharray: 26 74; animation: locktrace calc(2800ms * var(--slow, 1)) linear infinite; }
+/* Under a moving light the resting outline steps right back, almost to the panel's own color, so the orange reads alone. */
+body:is([data-rows="sweep"], [data-rows="trace"]) .lock .base { stroke: color-mix(in srgb, var(--ink) 13%, transparent); }
+/* Lock glow: no scan. The whole outline is orange and its glow breathes slowly. */
+body[data-rows="glow"] .lock .base { stroke: var(--accent); animation: lockglow calc(2600ms * var(--slow, 1)) ease-in-out infinite; }
+@keyframes lockglow { 0%, 100% { stroke-opacity: .5; filter: drop-shadow(0 0 0 transparent); } 50% { stroke-opacity: 1; filter: drop-shadow(0 0 3px var(--accent)); } }
+@keyframes locktrace { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .lock .sweep, .lock .trace { animation: none !important; } body:is([data-rows="sweep"], [data-rows="trace"], [data-rows="glow"]) .lock .base { stroke: var(--accent); animation: none; } body .lock .sweep, body .lock .trace { display: none !important; } }
+/* A preview's row: lit in the accent, steady. Nothing in the list moves; the motion is in the view. */
+.rows li .label { transition: color 450ms var(--ease-out); }
+.rows li .dot { transition: box-shadow 450ms var(--ease-out); }
+/* Dot and Spinner: the name is left alone. A small mark at the right end of the row says the agent is on it,
+   and gives way to the lock when the call lands. */
+.rows li .mark { margin-left: auto; display: none; flex: none; width: 7px; height: 7px; margin-right: 2px; border-radius: 50%; background: var(--accent); }
+body[data-rows="spin"] .rows li.locked .mark { display: block; }
+body[data-rows="spin"] .rows li.locked .lock { display: none; }
+body[data-rows="spin"] .rows li.locked .mark { width: 11px; height: 11px; margin-right: 0; background: none; border: 1.6px solid color-mix(in srgb, var(--accent) 28%, transparent); border-top-color: var(--accent); animation: spin calc(900ms * var(--slow, 1)) linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.rows li.locked:not(.pending) .lock { animation: arrive 220ms var(--ease-out); }
+@keyframes arrive { from { opacity: 0; scale: .5; } }
+@media (prefers-reduced-motion: reduce) { body[data-rows="spin"] .rows li.locked .mark { animation: none; } }
+@keyframes pending { 50% { opacity: .25; transform: scale(.7); } }
 @keyframes lit { from { background: var(--accent-soft); box-shadow: inset 2px 0 var(--accent); color: var(--accent-text); } to { background: transparent; box-shadow: inset 2px 0 transparent; } }
 
 .steps { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 6px; overflow: auto; max-height: 250px; }
@@ -133,6 +182,43 @@ tr.pick td { color: var(--accent-text); }
         <button class="btn" id="reset">Reset</button>
       </div>
     </div>
+    <div class="group"><span>While the agent works</span>
+      <div class="row-buttons">
+        <button class="btn primary" id="stream">Stream 8 objects in one call</button>
+        <label class="check"><input type="checkbox" id="fail"> The call fails</label>
+      </div>
+    </div>
+    <div class="group"><span>What the agent holds</span>
+      <div class="seg" id="preview">
+        <button data-v="wash" aria-pressed="false">Whole object</button>
+        <button data-v="both" aria-pressed="false">Whole + outline</button>
+        <button data-v="outline" aria-pressed="false">Outline only</button>
+        <button data-v="scan" aria-pressed="true">Scan line</button>
+        <button data-v="scanglow" aria-pressed="false">Scan + glow</button>
+      </div>
+    </div>
+    <div class="group"><span>List look</span>
+      <div class="seg" id="rowlook">
+        <button data-v="sweep" aria-pressed="true">Lock sweep</button>
+        <button data-v="stretch" aria-pressed="false">Lock stretch</button>
+        <button data-v="trace" aria-pressed="false">Lock trace</button>
+        <button data-v="glow" aria-pressed="false">Lock glow</button>
+        <button data-v="spin" aria-pressed="false">Spinner</button>
+      </div>
+    </div>
+    <div class="group"><span>New objects</span>
+      <div class="seg" id="ghost">
+        <button data-v="call" aria-pressed="true">See-through until the call lands</button>
+        <button data-v="turn" aria-pressed="false">Until the turn ends</button>
+        <button data-v="none" aria-pressed="false">Solid</button>
+      </div>
+    </div>
+    <div class="group"><span>New objects: how solid</span>
+      <div class="slide"><input type="range" id="solid" min="30" max="100" step="1" value="70" aria-label="How solid a new object is while it is being made"><output id="solidOut">70%</output></div>
+    </div>
+    <div class="group"><span>Trail strength (orange under the line)</span>
+      <div class="slide"><input type="range" id="glowAmount" min="0" max="100" step="1" value="50" aria-label="How strong the orange below the scan line is"><output id="glowOut">50%</output></div>
+    </div>
     <div class="group"><span>Conditions</span>
       <div class="row-buttons">
         <label class="check"><input type="checkbox" id="slow"> Slow motion</label>
@@ -180,7 +266,27 @@ tr.pick td { color: var(--accent-text); }
       </ul>
     </div>
     <div class="card">
-      <h2>To decide</h2>
+      <h2>While the agent works (step 7)</h2>
+      <ul>
+        <li><b>Objects appear as they are written,</b> not when the call ends, and a group arrives whole: the mailbox is a post, a box and a flag.</li>
+        <li><b>Everything the agent holds shows it the same way,</b> new or not, until the turn ends: a band of orange light climbs it again and again (<b>Scan line</b>). The other looks are kept to compare.</li>
+        <li><b>New objects</b> can also be see-through until they are finished: until the turn ends, or only until their call lands.</li>
+        <li><b>In the list, only the lock is lit.</b> <b>Lock sweep</b>: a bar of orange crosses it from top left to bottom right. <b>Lock stretch</b>: the same light, but its front edge sets off first and the back catches up. <b>Lock trace</b>: a short orange stroke runs round its outline. <b>Lock glow</b>: no scan; the whole outline is orange and its glow breathes slowly. Names are left alone.</li>
+        <li><b>What the agent holds is locked to you</b> until the turn ends, however it ends. Try Move while the Box has a lock.</li>
+        <li><b>If a call fails or you press Stop,</b> its previews shrink away and nothing was added. Tick "The call fails" to see it.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Agreed</h2>
+      <ul>
+        <li><b>Strength:</b> Clear.</li>
+        <li><b>What the agent holds:</b> Scan line, with the orange trail at 50%.</li>
+        <li><b>In the list:</b> Lock sweep.</li>
+        <li><b>New objects:</b> see-through until their call lands, 70% solid.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Decided earlier</h2>
       <ul>
         <li><b>Which strength,</b> or a mix (for example Clear, with Showy's ring only when an object is added).</li>
         <li><b>Your own edits.</b> I'd give your adds and deletes the same grow and shrink, and keep your drags, resizes and color picks instant so nothing lags behind your hand.</li>
@@ -205,7 +311,7 @@ const PRESETS = {
   showy: { add: 560, over: 2.8, drop: 1.4, move: 440, remove: 260, glow: 1,    glowMs: 1200, ring: true,  row: 1800 },
 };
 const NAMES = { today: "Today", quiet: "Quiet", clear: "Clear", showy: "Showy" };
-const state = { strength: "clear", speed: 1, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches };
+const state = { strength: "clear", speed: 1, busy: false, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches };
 $("reduce").checked = state.reduce;
 const preset = () => PRESETS[state.strength];
 const BIG_BATCH = 6;
@@ -230,7 +336,7 @@ function placeCamera() {
 placeCamera();
 scene.add(new THREE.AmbientLight(0xffffff, 0.75));
 const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
-sun.position.set(6, 10, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.position.set(6, 10, 4); sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12 });
 scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x5f7a5a, roughness: 1 }));
@@ -248,11 +354,36 @@ canvas.addEventListener("pointermove", (e) => { if (dragX === null) return; look
 for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, () => (dragX = null));
 
 // ---- Things in the scene --------------------------------------------------------------
-const flat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true });
+// Every surface can show a band of accent light at one height, for the "scan line" preview:
+// `scan.y` is that height in the scene, `scan.on` how strongly it shows, `scan.width` how tall the band is.
+const TRAIL = { value: 0.5 };   // one setting for every surface: the strength of the orange under the scan line
+function flat(color) {
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true });
+  const scan = (material.userData.scan = { y: { value: 0 }, on: { value: 0 }, width: { value: 0.2 }, base: { value: 0 }, color: { value: new THREE.Color(ACCENT) } });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uScanY: scan.y, uScanOn: scan.on, uScanWidth: scan.width, uScanBase: scan.base, uScanTrail: TRAIL, uScanColor: scan.color });
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vScanY;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvScanY = (modelMatrix * vec4(transformed, 1.0)).y;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vScanY; uniform float uScanY; uniform float uScanOn; uniform float uScanWidth; uniform float uScanBase; uniform float uScanTrail; uniform vec3 uScanColor;")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        // A thin, bright line with light trailing below it, like the edge of something being laid down.
+        // It adds light and leaves the surface's own color alone, so nothing looks repainted.
+        float scanBelow = uScanY - vScanY;
+        float scanCore = smoothstep(0.022, 0.0, abs(scanBelow));
+        // Everything the line has passed is lit in the accent: strongest just under the line,
+        // fading all the way down to nothing at the foot of the object.
+        float scanSpan = max(uScanY - uScanBase, 0.001);
+        float scanTrail = scanBelow > 0.0 ? pow(clamp((vScanY - uScanBase) / scanSpan, 0.0, 1.0), 1.5) : smoothstep(0.05, 0.0, -scanBelow) * 0.35;
+        totalEmissiveRadiance += (mix(uScanColor, vec3(1.0), 0.45) * scanCore * 1.5 + uScanColor * scanTrail * uScanTrail) * uScanOn;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uScanColor, min(1.0, scanTrail * uScanTrail * 0.67) * uScanOn);`);
+  };
+  return material;
+}
 const KINDS = {
   Box:   { color: "#4f8fe6", parts: (m) => [[new THREE.BoxGeometry(1, 1, 1), m, [0, 0.5, 0]]] },
   Tree:  { color: "#3f9b5c", parts: (m) => [[new THREE.CylinderGeometry(0.12, 0.17, 0.7, 6), flat("#7a5536"), [0, 0.35, 0]], [new THREE.ConeGeometry(0.6, 1.3, 7), m, [0, 1.3, 0]]] },
   Rock:  { color: "#8b8f99", parts: (m) => [[new THREE.DodecahedronGeometry(0.42), m, [0, 0.3, 0]]] },
+  Mailbox: { color: "#3d8bfd", parts: (m) => [[new THREE.CylinderGeometry(0.05, 0.05, 0.8, 6), flat("#7a5536"), [0, 0.4, 0]], [new THREE.BoxGeometry(0.34, 0.24, 0.52), m, [0, 0.92, 0]], [new THREE.BoxGeometry(0.04, 0.2, 0.1), flat("#e5484d"), [0.19, 1.02, 0.1]]] },
   House: { color: "#e8dcc4", parts: (m) => [[new THREE.BoxGeometry(1.6, 1.1, 1.4), m, [0, 0.55, 0]], [new THREE.ConeGeometry(1.3, 0.8, 4), flat("#c4553f"), [0, 1.5, 0], Math.PI / 4]] },
 };
 const COLORS = ["#4f8fe6", "#ff8a3d", "#e5484d", "#b07ce8", "#f2c744", "#2fa36b"];
@@ -261,9 +392,10 @@ let objects = [], leaving = [], rings = [], counter = {};
 function make(kind, name) {
   const def = KINDS[kind], main = flat(def.color), group = new THREE.Group();
   const glowMaterial = new THREE.MeshBasicMaterial({ color: ACCENT, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false });
-  const hulls = [];
+  const hulls = [], tints = [];                                // every surface of the object, to wash with the accent
   for (const [geometry, material, position, turn] of def.parts(main)) {
     const mesh = new THREE.Mesh(geometry, material);
+    if (material !== main) tints.push({ material, base: material.color.clone() });
     mesh.position.set(...position); if (turn) mesh.rotation.y = turn;
     mesh.castShadow = true; mesh.receiveShadow = true;
     const hull = new THREE.Mesh(geometry, glowMaterial);     // the glow: the same shape, a little larger, seen from inside
@@ -271,10 +403,19 @@ function make(kind, name) {
     hull.scale.setScalar(1 + 0.085 / geometry.boundingSphere.radius); hull.visible = false;
     mesh.add(hull); hulls.push(hull); group.add(mesh);
   }
+  const height = new THREE.Box3().setFromObject(group).max.y;
   counter[kind] = (counter[kind] ?? 0) + 1;
-  return { kind, name: name ?? (counter[kind] > 1 ? `${kind} ${counter[kind]}` : kind), group, main, glowMaterial, hulls, doc: null, shown: null, tween: null, glow: null, row: null };
+  return { kind, name: name ?? (counter[kind] > 1 ? `${kind} ${counter[kind]}` : kind), group, main, glowMaterial, hulls, tints, height, phase: Math.random() * 2600, opacity: 1, fresh: false, doc: null, shown: null, tween: null, glow: null, row: null, held: false, locked: false, wash: 0, settling: null };
 }
 const copy = (v) => ({ x: v.x, y: v.y, z: v.z, s: v.s, color: v.color.clone() });
+const WASH = new THREE.Color(ACCENT);
+/** Colors every surface of an object: its own color, with the accent laid over it by `o.wash`. */
+function paint(o) {
+  for (const { material, base } of [...o.tints, { material: o.main, base: o.shown.color }]) {
+    material.color.copy(base).lerp(WASH, o.wash * 0.85);
+    material.emissive.copy(WASH); material.emissiveIntensity = o.wash * 0.45;   // so the shaded sides glow too
+  }
+}
 function show(o) {
   o.group.position.set(o.shown.x, o.shown.y, o.shown.z);
   o.group.scale.setScalar(Math.max(o.shown.s, 0.0001));
@@ -309,7 +450,43 @@ function step(o) {
     if (raw === 1) o.tween = null;
     show(o);
   }
-  if (o.glow) {
+  // A new object is see-through until it is finished, by the "New objects" choice: until the turn ends, or until its call lands.
+  const ghost = document.body.dataset.ghost;
+  const seeThrough = o.fresh && (ghost === "turn" ? o.locked : ghost === "call" ? o.held : false);
+  o.opacity += ((seeThrough ? solid() : 1) - o.opacity) * 0.14;
+  for (const { material } of [...o.tints, { material: o.main }]) { material.transparent = o.opacity < 0.99; material.opacity = material.transparent ? o.opacity : 1; }
+  // Everything the agent holds this turn shows it the same way, new or not, until the turn ends.
+  if (o.locked || o.settling !== null) {
+    // A preview breathes: the accent washes over the whole object and ebbs again, so its own
+    // colors show through at the low point and are nearly covered at the high point.
+    const look = document.body.dataset.preview;
+    const breath = 0.5 + 0.5 * Math.sin(now / 300);
+    // Scan line: a band of light climbs the object from the ground to its top, again and again,
+    // like something being printed. The object keeps its own colors everywhere else.
+    // Each pass eases off the ground and into the top, then rests a moment before the next.
+    const pass = Math.min(1, (((now + o.phase) % 2600) / 2600) / 0.72);
+    const climb = pass * pass * (3 - 2 * pass);
+    const scanning = look === "scan" || look === "scanglow";
+    const strength = !scanning ? 0 : o.locked ? 1 : o.settling ? 1 - clamp01((now - o.settling.start) / 450) : 0;
+    for (const { material } of [...o.tints, { material: o.main }]) {
+      const scan = material.userData.scan;
+      scan.y.value = -0.03 + climb * (o.height * o.shown.s + 0.06); scan.on.value = strength * Math.min(1, pass * 7) * Math.min(1, (1 - pass) * 5);
+      scan.base.value = o.shown.y;
+    }
+    // Scan + glow: a light, constant orange over the whole object, with the darker band climbing through it.
+    if (o.locked) o.wash = look === "outline" || look === "scan" ? 0 : look === "scanglow" ? 0.1 : 0.16 + 0.5 * breath;
+    else {                                                     // the call landed: the wash drains away
+      const raw = clamp01((now - o.settling.start) / 450);
+      o.wash = o.settling.from * (1 - outCubic(raw));
+      if (raw === 1) o.settling = null;
+    }
+    paint(o);
+    if (o.locked) {
+      o.glowMaterial.opacity = look === "wash" || scanning ? 0 : look === "both" ? 0.2 + 0.3 * breath : 0.5 + 0.22 * Math.sin(now / 170);
+      for (const hull of o.hulls) hull.visible = look !== "wash" && !scanning;
+    }
+  }
+  if (!o.locked && o.glow) {
     const raw = clamp01((now - o.glow.start) / o.glow.ms);
     const opacity = now < o.glow.start ? 0 : o.glow.peak * (1 - outCubic(raw));
     o.glowMaterial.opacity = opacity;
@@ -321,13 +498,14 @@ function step(o) {
 // ---- The scene tree and the steps -----------------------------------------------------
 const rows = $("rows"), steps = $("steps");
 function setRowTimes() {
+  document.documentElement.style.setProperty("--slow", String(1 / state.speed));
   document.documentElement.style.setProperty("--flash", `${preset().row / state.speed}ms`);
   document.documentElement.style.setProperty("--row", `${(preset().row ? 200 : 0) / state.speed}ms`);
 }
 function light(li) { if (!preset().row) return; li.classList.remove("lit"); void li.offsetWidth; li.classList.add("lit"); }
 function addRow(o) {
-  const li = document.createElement("li"); li.innerHTML = `<div><div class="label"><span class="dot"></span><span></span></div></div>`;
-  li.querySelector(".dot").style.background = `#${o.doc.color.getHexString()}`; li.querySelector("span:last-child").textContent = o.name;
+  const li = document.createElement("li"); li.innerHTML = `<div><div class="label"><span class="dot"></span><span class="name"></span><span class="mark" aria-label="The agent is making this"></span><span class="lock" role="img" aria-label="Locked while the agent works"><svg viewBox="0 0 16 16"><path class="base" d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2M4.5 7h7A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7z"/><path class="trace" pathLength="100" d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2M4.5 7h7A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7z"/></svg><i class="sweep"></i></span></div></div>`;
+  li.querySelector(".dot").style.background = `#${o.doc.color.getHexString()}`; li.querySelector(".name").textContent = o.name;
   if (preset().row) { li.classList.add("entering"); requestAnimationFrame(() => requestAnimationFrame(() => li.classList.remove("entering"))); }
   rows.append(li); o.row = li; light(li); li.scrollIntoView({ block: "nearest" });
 }
@@ -347,10 +525,16 @@ function say(text, detail) {
 
 // ---- The edits ------------------------------------------------------------------------
 // Each one changes the data first (`doc`, and the tree), then starts the effect that lets the picture catch up.
-function add(kind, x, z, batch, name) {
+function lock(o) { o.locked = true; o.row?.classList.add("locked"); }
+function unlockAll() { for (const o of objects) { if (o.locked) { o.settling = { start: now, from: o.wash }; for (const hull of o.hulls) hull.visible = false; } o.locked = false; o.fresh = false; o.row?.classList.remove("locked"); } }
+/** A preview becomes a real object: the call it was part of has landed. */
+function land(o) { o.held = false; o.row.classList.remove("pending"); light(o.row); }
+function add(kind, x, z, batch, name, preview = false) {
   const p = preset(), o = make(kind, name);
   o.doc = { x, y: 0, z, s: 1, color: new THREE.Color(KINDS[kind].color) };
   objects.push(o); scene.add(o.group); addRow(o);
+  if (preview || state.busy) { o.fresh = true; o.opacity = document.body.dataset.ghost === "none" ? 1 : solid(); }
+  if (preview) { o.held = true; o.row.classList.add("pending"); lock(o); } else if (state.busy) lock(o);
   const big = batch && batch.count > BIG_BATCH;
   const delay = batch ? batch.index * (big ? Math.min(30, 260 / batch.count) : 70) : 0;
   if (p.add === 0 || state.reduce) {
@@ -367,6 +551,7 @@ function add(kind, x, z, batch, name) {
 function change(o, patch) {
   const p = preset();
   Object.assign(o.doc, patch);
+  if (state.busy && !o.byHand) lock(o);
   if (patch.color) o.row.querySelector(".dot").style.background = `#${o.doc.color.getHexString()}`;
   light(o.row);
   if (p.move === 0 || state.reduce) { tweenTo(o, o.doc, 0); if (state.reduce) glow(o, p.glow, p.glowMs); return; }
@@ -375,7 +560,7 @@ function change(o, patch) {
 }
 function remove(o) {
   const p = preset();
-  objects = objects.filter((each) => each !== o); removeRow(o);
+  objects = objects.filter((each) => each !== o); removeRow(o); o.held = false;
   if (p.remove === 0 || state.reduce) { scene.remove(o.group); return; }
   leaving.push(o);
   tweenTo(o, { ...o.shown, s: 0 }, p.remove, inCubic);
@@ -395,8 +580,14 @@ const spot = () => { if (!spots.length) refillSpots(); return spots.pop(); };
 
 // ---- Buttons --------------------------------------------------------------------------
 let box, cycle = 0, turn = 0;
+function busy(on) { state.busy = on; if (!on) unlockAll(); label(); }
+/** One of the buttons for the user's own edits: refused while the agent holds the object. */
+function mine(o, work) {
+  if (o.locked) return say(`${o.name} is locked`, "the agent touched it this turn");
+  o.byHand = true; work(); o.byHand = false;
+}
 function reset() {
-  turn++;
+  turn++; state.busy = false;
   for (const o of [...objects, ...leaving]) scene.remove(o.group);
   for (const r of rings) scene.remove(r.mesh);
   objects = []; leaving = []; rings = []; counter = {}; seed = 7; refillSpots(); cycle = 0;
@@ -407,18 +598,39 @@ function reset() {
 }
 const others = () => objects.filter((o) => o !== box);
 $("add").onclick = () => { const kind = ["Tree", "Rock", "Tree", "House"][cycle++ % 4]; const o = add(kind, ...spot()); say(`Added ${o.name}`); };
-$("remove").onclick = () => { const o = others().at(-1); if (!o) return say("Nothing to remove", "add something first"); remove(o); say(`Removed ${o.name}`); };
-$("move").onclick = () => { const [x, z] = spot(); change(box, { x, z }); say("Moved Box"); };
-$("resize").onclick = () => { change(box, { s: box.doc.s > 1.2 ? 1 : 1.8 }); say("Resized Box"); };
-$("recolor").onclick = () => { const next = COLORS[(COLORS.indexOf(`#${box.doc.color.getHexString()}`) + 1) % COLORS.length]; change(box, { color: new THREE.Color(next) }); say("Recolored Box"); };
+$("remove").onclick = () => { const o = others().at(-1); if (!o) return say("Nothing to remove", "add something first"); mine(o, () => { remove(o); say(`Removed ${o.name}`); }); };
+$("move").onclick = () => mine(box, () => { const [x, z] = spot(); change(box, { x, z }); say("You moved Box"); });
+$("resize").onclick = () => mine(box, () => { change(box, { s: box.doc.s > 1.2 ? 1 : 1.8 }); say("You resized Box"); });
+$("recolor").onclick = () => mine(box, () => { const next = COLORS[(COLORS.indexOf(`#${box.doc.color.getHexString()}`) + 1) % COLORS.length]; change(box, { color: new THREE.Color(next) }); say("You recolored Box"); });
 $("forest").onclick = () => forest(14);
 function forest(count) { for (let index = 0; index < count; index++) add("Tree", ...spot(), { index, count }); say(`Added ${count} trees`, "one call, one undo step"); }
 $("reset").onclick = reset;
 $("snap").onclick = picture;
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms / state.speed));
+$("stream").onclick = async () => {
+  reset(); const mine = turn; const going = () => mine === turn; busy(true);
+  say("You: “add a little street”");
+  await wait(700); if (!going()) return;
+  say("Writing one call…", "objects appear as they are written");
+  const list = [["House", -3.2, -1.8], ["Mailbox", -1.7, -0.6], ["Tree", -4.6, 0.4], ["House", 1.2, -2.4], ["Mailbox", 2.7, -1.2], ["Tree", 3.9, -2.6], ["Rock", -0.4, 2.2], ["Tree", 4.4, 1.0]];
+  const made = [];
+  for (const [kind, x, z] of list) { made.push(add(kind, x, z, undefined, undefined, true)); await wait(520); if (!going()) return; }
+  await wait(500); if (!going()) return;
+  if ($("fail").checked) {
+    for (const o of made) remove(o);
+    say("The call failed", "the previews are gone; nothing was added");
+  } else {
+    made.forEach(land); say(`Added ${made.length} objects`, "the call landed: one undo step");
+    await wait(900); if (!going()) return;
+    change(box, { x: 0.4, z: 0.9, s: 1.3 }); say("Moved and resized Box", "now locked: try Move");
+    await wait(2600); if (!going()) return;
+  }
+  busy(false); say("Turn finished", "everything is unlocked");
+};
+
 $("turn").onclick = async () => {
-  reset(); const mine = turn; const going = () => mine === turn;
+  reset(); const mine = turn; const going = () => mine === turn; busy(true);
   say("You: “make a little village”");
   await wait(700); if (!going()) return;
   const house = add("House", -2.6, -1.6); say("Added House");
@@ -438,6 +650,8 @@ $("turn").onclick = async () => {
   picture(); say("Took a picture", "mid-effect: see below");
   await wait(1300); if (!going()) return;
   change(house, { s: 1.25 }); say("Resized House");
+  await wait(1500); if (!going()) return;
+  busy(false); say("Turn finished", "everything is unlocked");
 };
 
 $("strength").onclick = (e) => {
@@ -446,21 +660,45 @@ $("strength").onclick = (e) => {
   for (const each of $("strength").children) each.setAttribute("aria-pressed", String(each === button));
   setRowTimes(); label();
 };
+document.body.dataset.preview = "scan"; document.body.dataset.rows = "sweep"; document.body.dataset.ghost = "call";
+$("ghost").onclick = (e) => {
+  const button = e.target.closest("button"); if (!button) return;
+  document.body.dataset.ghost = button.dataset.v;
+  for (const each of $("ghost").children) each.setAttribute("aria-pressed", String(each === button));
+};
+$("rowlook").onclick = (e) => {
+  const button = e.target.closest("button"); if (!button) return;
+  document.body.dataset.rows = button.dataset.v;
+  for (const each of $("rowlook").children) each.setAttribute("aria-pressed", String(each === button));
+};
+$("preview").onclick = (e) => {
+  const button = e.target.closest("button"); if (!button) return;
+  document.body.dataset.preview = button.dataset.v;
+  for (const each of $("preview").children) each.setAttribute("aria-pressed", String(each === button));
+};
+const solid = () => Number($("solid").value) / 100;
+$("solid").oninput = () => { $("solidOut").textContent = `${$("solid").value}%`; };
+// How strong the orange is below the white line, in both scan looks. The agreed setting is 50%.
+$("glowAmount").oninput = () => { $("glowOut").textContent = `${$("glowAmount").value}%`; TRAIL.value = Number($("glowAmount").value) / 100; };
 $("slow").onchange = (e) => { state.speed = e.target.checked ? 0.25 : 1; setRowTimes(); label(); };
 $("reduce").onchange = (e) => { state.reduce = e.target.checked; label(); };
-function label() { $("chip").textContent = [NAMES[state.strength], state.speed < 1 && "quarter speed", state.reduce && "reduced motion", "drag to look around"].filter(Boolean).join(" · "); }
+function label() { $("chip").textContent = [NAMES[state.strength], state.busy && "agent working", state.speed < 1 && "quarter speed", state.reduce && "reduced motion", "drag to look around"].filter(Boolean).join(" · "); }
 
 // ---- The agent's picture: always the finished state ------------------------------------
 function picture() {
   for (const o of objects) { o.group.position.set(o.doc.x, o.doc.y, o.doc.z); o.group.scale.setScalar(o.doc.s); o.main.color.copy(o.doc.color); for (const hull of o.hulls) hull.visible = false; }
   for (const o of leaving) o.group.visible = false;
+  for (const o of objects) {
+    if (o.held) o.group.visible = false;                         // a preview is not in the scene yet
+    for (const { material } of [...o.tints, { material: o.main }]) { material.transparent = false; material.opacity = 1; material.userData.scan.on.value = 0; }
+  }
   for (const r of rings) r.mesh.visible = false;
   renderer.setClearColor(0x20232b, 1);                         // a picture has no page behind it
   renderer.render(scene, camera);
   $("shot").src = canvas.toDataURL("image/jpeg", 0.8);
   renderer.setClearColor(0x000000, 0);
   for (const o of objects) show(o);                            // back to the picture in progress
-  for (const o of leaving) o.group.visible = true;
+  for (const o of [...leaving, ...objects]) o.group.visible = true;
   for (const r of rings) r.mesh.visible = true;
 }
 
