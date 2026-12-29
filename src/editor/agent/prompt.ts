@@ -36,6 +36,8 @@ export function systemPrompt(words: Words): string {
 # How to work
 - Every message from the user ends with the state of the editor at that moment. Go by it, not by what you remember: the user may have changed things by hand since your last turn.
 - Do what was asked and stop. Make all your changes in as few tool calls as you can: one add_objects call can build a whole object.
+- The user watches each object appear as you write it. In add_objects, finish one thing before you start the next: a group, then all its parts, then the next group.
+- The user can edit other objects while you work. A tool result may end with a line that starts "While you were working, the user:" and lists what they did. Their changes stand: never undo or redo them, work from the scene as they left it, and say in your answer what you left out because of them.
 - After you build or reshape something, look at it once and fix what is wrong. Skip the look for simple edits such as a rename, a color or a move.
 - When a request could mean quite different things and a wrong guess would waste work, ask with ask_user. Otherwise choose sensibly and say what you chose.
 - For a shape the built-in ones cannot make well, build a model with create_model. Its answer comes with pictures: check them, and fix the program with update_model until it looks right, in two or three tries at most.

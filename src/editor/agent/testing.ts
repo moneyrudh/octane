@@ -60,7 +60,7 @@ export type Step = AssistantBlock[] | ((signal: AbortSignal) => Promise<Assistan
  * A stand-in for a model: it plays back a fixed list of replies, one per call, and remembers
  * what it was sent. No network is involved.
  */
-export function scripted(steps: Step[]): { provider: Provider; requests: ModelRequest[] } {
+export function scripted(steps: Step[], options: { onPiece?: () => void } = {}): { provider: Provider; requests: ModelRequest[] } {
   const requests: ModelRequest[] = [];
   let calls = 0;
   const provider: Provider = {
@@ -73,7 +73,14 @@ export function scripted(steps: Step[]): { provider: Provider; requests: ModelRe
       const blocks = typeof step === "function" ? await step(signal) : step;
       for (const block of blocks) {
         if (block.type === "text") onDelta({ type: "text", text: block.text });
-        if (block.type === "tool_call") onDelta({ type: "tool_call_started", id: block.id, name: block.name });
+        if (block.type !== "tool_call") continue;
+        onDelta({ type: "tool_call_started", id: block.id, name: block.name });
+        // The arguments arrive a few characters at a time, as they do from a real model. `onPiece` lets a test look in between.
+        const json = JSON.stringify(block.input);
+        for (let at = 0; at < json.length; at += 9) {
+          onDelta({ type: "tool_call_input", id: block.id, json: json.slice(at, at + 9) });
+          options.onPiece?.();
+        }
       }
       return { blocks, stopReason: blocks.some((block) => block.type === "tool_call") ? "tool_calls" : "end", usage: EMPTY_USAGE };
     },

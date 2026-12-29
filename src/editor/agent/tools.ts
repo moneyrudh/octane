@@ -155,6 +155,8 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
       const scene = sceneNow();
       if (id === undefined) return describeScene(scene);
       need(scene, id);
+      // Reading one object closely is the step before changing it, so it is the agent's from here. Reading the whole scene holds nothing.
+      editor.hold([id]);
       return describeNodes(scene, id);
     },
   });
@@ -167,26 +169,33 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
       "All of it is added, or none of it if one object is wrong. Answers with the objects as added, ids included.",
     input: z.strictObject({ objects: z.array(AddSpec).min(1).max(60) }),
     run: ({ objects }) => {
-      const spot = editor.spot();
-      let scene = sceneNow();
-      const commands: Command[] = [];
-      const added = new Set<string>();
-      const tops: string[] = [];
-      objects.forEach((spec, index) =>
-        each(`objects[${index}]`, () => {
-          const node = newNode(editor, scene, spec, spot);
-          const command: Command = { type: "insert_nodes", nodes: [node], parent: spec.parent ?? null };
-          scene = applyCommand(scene, command).scene;
-          commands.push(command);
-          if (spec.parent === undefined || !added.has(spec.parent)) tops.push(node.id);
-          added.add(node.id);
-        }),
-      );
-      // Selecting only what went in at the top level keeps the handles on the thing as a whole.
-      const select = tops.filter((id) => findNode(scene, id)?.parent === null);
-      editor.executeForAgent({ type: "batch", commands }, { label: `Add ${counted(scene, tops)}`, select: select.length > 0 ? select : tops });
-      editor.reveal(tops);
-      return [`Added ${plural(added.size, "object")}:`, ...tops.map((id) => describeNodes(scene, id))].join("\n");
+      // Objects that were shown while this call was being written go in as the very same
+      // objects, so that what the user watched arrive is what they get. See preview.ts.
+      const shown = editor.claimDraft(objects.map(previewKey));
+      try {
+        const spot = editor.spot();
+        let scene = sceneNow();
+        const commands: Command[] = [];
+        const added = new Set<string>();
+        const tops: string[] = [];
+        objects.forEach((spec, index) =>
+          each(`objects[${index}]`, () => {
+            const command = shown?.[index] ?? addCommand(editor, scene, spec, spot);
+            const node = command.nodes[0]!;
+            scene = applyCommand(scene, command).scene;
+            commands.push(command);
+            if (spec.parent === undefined || !added.has(spec.parent)) tops.push(node.id);
+            added.add(node.id);
+          }),
+        );
+        // Selecting only what went in at the top level keeps the handles on the thing as a whole.
+        const select = tops.filter((id) => findNode(scene, id)?.parent === null);
+        editor.executeForAgent({ type: "batch", commands }, { label: `Add ${counted(scene, tops)}`, select: select.length > 0 ? select : tops });
+        editor.reveal(tops);
+        return [`Added ${plural(added.size, "object")}:`, ...tops.map((id) => describeNodes(scene, id))].join("\n");
+      } finally {
+        editor.settleClaim();
+      }
     },
   });
 
@@ -342,6 +351,18 @@ export function sceneTools(editor: Editor, host: ToolHost = {}): AnyTool[] {
 // ---------------------------------------------------------------------------
 
 /** The node for one object to add. Throws, with the reason, if the object makes no sense. */
+/** One object of an `add_objects` call, as the model wrote it. */
+export const AddObject = AddSpec;
+export type InsertCommand = Extract<Command, { type: "insert_nodes" }>;
+
+/** What tells one object of a call from another: the text it was built from. */
+export const previewKey = (spec: AddSpec): string => JSON.stringify(spec);
+
+/** The command that adds one object of an `add_objects` call to `scene`. Throws if the object is wrong. */
+export function addCommand(editor: Editor, scene: Scene, spec: AddSpec, spot: Vec3): InsertCommand {
+  return { type: "insert_nodes", nodes: [newNode(editor, scene, spec, spot)], parent: spec.parent ?? null };
+}
+
 function newNode(editor: Editor, scene: Scene, spec: AddSpec, spot: Vec3): SceneNode {
   const { kind } = spec;
   checkLook(kind, spec);
