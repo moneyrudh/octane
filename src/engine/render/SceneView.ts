@@ -33,6 +33,7 @@ import { findNode, type Light, type Material, type Scene, type SceneNode } from 
 import { toQuaternion } from "../scene/math";
 import { pushBack, type ModelSource } from "./assets";
 import { ChangeEffects, poseOf, type EffectStyle, type Glow, type Pose } from "./effects";
+import { HeldLook, type Hold } from "./hold";
 import { primitiveGeometry } from "./primitives";
 
 export interface SceneViewOptions {
@@ -40,6 +41,8 @@ export interface SceneViewOptions {
   helpers?: boolean;
   /** The time now, in milliseconds. For tests; the browser's clock otherwise. */
   clock?: () => number;
+  /** The color of the light on what the agent holds. See hold.ts. */
+  accent?: string;
 }
 
 /** How a change handed to `sync` is shown. See effects.ts. */
@@ -47,6 +50,8 @@ export interface SyncEffect {
   readonly style: EffectStyle;
   /** The user has asked their system for less motion. */
   readonly still?: boolean;
+  /** Nodes that are shown as they are, with no effect: they were already on screen as previews. */
+  readonly skip?: ReadonlySet<string>;
 }
 
 /** Everything drawn for one node. */
@@ -76,6 +81,8 @@ export class SceneView {
   /** Whether the editor aids are shown right now. They are hidden while a game is played. */
   private aids = true;
   private readonly effects = new ChangeEffects();
+  private readonly held: HeldLook;
+  private still = false;
   private readonly clock: () => number;
   private readonly stopListening: () => void;
 
@@ -86,6 +93,7 @@ export class SceneView {
   ) {
     this.helpers = options.helpers ?? false;
     this.clock = options.clock ?? (() => performance.now());
+    this.held = new HeldLook(options.accent ?? "#ff8a3d");
     this.root.name = "scene";
     target.add(this.root, this.ambient);
     target.background = this.background;
@@ -101,6 +109,7 @@ export class SceneView {
     const previous = this.synced;
     if (scene === previous) return false;
     this.synced = scene;
+    this.still = effect.still ?? false;
 
     if (scene.environment !== previous?.environment) {
       this.background.set(scene.environment.background);
@@ -124,7 +133,7 @@ export class SceneView {
         if (entry?.node === node) continue;
         if (entry) {
           // A node whose list of children is all that changed looks the same as before.
-          if (lively && !onlyChildrenDiffer(entry.node, node)) altered.push({ entry, before: poseOf(entry.holder, entry.material) });
+          if (lively && !effect.skip?.has(node.id) && !onlyChildrenDiffer(entry.node, node)) altered.push({ entry, before: poseOf(entry.holder, entry.material) });
           else this.effects.forget(entry.holder);
           this.update(entry, entry.node, node);
         } else {
@@ -152,7 +161,7 @@ export class SceneView {
     const arriving = new Set(created);
     const parentIn = (entry: Entry, set: Set<Entry>): Entry | undefined => [...set].find((other) => other.node.id === entry.node.parent);
     const topsGone = gone.filter((entry) => !parentIn(entry, leaving));
-    const topsCreated = created.filter((entry) => !parentIn(entry, arriving));
+    const topsCreated = created.filter((entry) => !parentIn(entry, arriving) && !effect.skip?.has(entry.node.id));
     const now = this.clock();
     const options = { style: effect.style, still: effect.still ?? false, count: topsGone.length + topsCreated.length + altered.length };
 
@@ -172,7 +181,21 @@ export class SceneView {
 
   /** Moves the effects on to `now`, the time of the frame about to be drawn. Returns whether any are still going. */
   step(now: number): boolean {
-    return this.effects.step(now);
+    const changing = this.effects.step(now);
+    return this.held.step(now, this.still) || changing;
+  }
+
+  /**
+   * Sets which nodes the agent holds: they are drawn with a line of light climbing them, and
+   * the ones that are only previews are a little see-through. See hold.ts.
+   */
+  hold(ids: ReadonlyMap<string, Hold>): void {
+    const holders = new Map<Object3D, Hold>();
+    for (const [id, hold] of ids) {
+      const holder = this.entries.get(id)?.holder;
+      if (holder) holders.set(holder, hold);
+    }
+    this.held.set(holders, this.clock());
   }
 
   /** The glows around what just changed, for the frame being drawn. */
@@ -182,12 +205,13 @@ export class SceneView {
 
   /** Runs `work` with the scene drawn as the document has it, whatever effects are part-way through. */
   atRest<T>(work: () => T): T {
-    return this.effects.atRest(work);
+    return this.effects.atRest(() => this.held.atRest(work));
   }
 
   /** Finishes every effect at once. */
   settle(): void {
     this.effects.settle();
+    this.held.settle();
   }
 
   /** The object that carries a node's transform, with the node's content and children beneath it. */
@@ -268,6 +292,7 @@ export class SceneView {
   dispose(): void {
     this.stopListening();
     this.effects.settle();
+    this.held.settle();
     for (const entry of this.entries.values()) this.discard(entry);
     this.entries.clear();
     this.target.remove(this.root, this.ambient);

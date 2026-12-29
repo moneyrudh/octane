@@ -428,3 +428,94 @@ describe("showing a change", () => {
     expect(at(10)).toBe(false);
   });
 });
+
+describe("what the agent holds", () => {
+  const base = starterScene();
+  function timed() {
+    const three = new ThreeScene();
+    const time = { now: 0 };
+    const view = new SceneView(three, new FakeModels(), { clock: () => time.now });
+    view.sync(base);
+    const at = (ms: number) => {
+      time.now = ms;
+      return view.step(ms);
+    };
+    const mesh = (id: string) => view.objectOf(id)!.children[0] as Mesh;
+    return { view, at, mesh };
+  }
+  const ball = makeNode({ id: "ball", name: "ball", transform: { position: [3, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }, mesh: { type: "primitive", shape: "sphere" } });
+
+  it("draws a held object with a copy of its material and gives the original back when it is let go", () => {
+    const { view, at, mesh } = timed();
+    const own = mesh("box").material;
+    const ground = mesh("ground").material;
+    view.hold(new Map([["box", { preview: false }]]));
+    expect(at(16)).toBe(true);
+    expect(mesh("box").material).not.toBe(own);
+    expect(mesh("ground").material).toBe(ground);
+
+    view.hold(new Map());
+    at(100);
+    expect(mesh("box").material).not.toBe(own); // still fading
+    expect(at(600)).toBe(false);
+    expect(mesh("box").material).toBe(own);
+  });
+
+  it("keeps the copy in step with the object's color while it is held", () => {
+    const { view, at, mesh } = timed();
+    view.hold(new Map([["box", { preview: false }]]));
+    at(16);
+    view.sync(run(base, { type: "update_node", id: "box", patch: { material: { color: "#ff0000", roughness: 0.7, metalness: 0 } } }));
+    at(32);
+    expect((mesh("box").material as MeshStandardMaterial).color.getHexString()).toBe("ff0000");
+  });
+
+  it("draws a preview a little see-through, and solid once it is no longer one", () => {
+    const { view, at, mesh } = timed();
+    view.sync(run(base, { type: "insert_nodes", nodes: [ball], parent: null }));
+    view.hold(new Map([["ball", { preview: true }]]));
+    at(16);
+    const copy = mesh("ball").material as MeshStandardMaterial;
+    expect(copy.transparent).toBe(true);
+    expect(copy.opacity).toBeCloseTo(0.7);
+
+    view.hold(new Map([["ball", { preview: false }]]));
+    for (let ms = 32; ms <= 1000; ms += 16) at(ms);
+    expect(copy.transparent).toBe(false);
+    expect(copy.opacity).toBe(1);
+  });
+
+  it("takes pictures with the object's own materials, and with previews left out", () => {
+    const { view, at, mesh } = timed();
+    const own = mesh("box").material;
+    view.sync(run(base, { type: "insert_nodes", nodes: [ball], parent: null }));
+    view.hold(new Map([["box", { preview: false }], ["ball", { preview: true }]]));
+    at(16);
+
+    const seen = view.atRest(() => ({ box: mesh("box").material === own, ball: view.objectOf("ball")!.visible }));
+    expect(seen).toEqual({ box: true, ball: false });
+    expect(mesh("box").material).not.toBe(own);
+    expect(view.objectOf("ball")!.visible).toBe(true);
+  });
+
+  it("shows an object that was already on screen as a preview without playing it in again", () => {
+    const { view, at } = timed();
+    const added = run(base, { type: "insert_nodes", nodes: [ball], parent: null });
+    view.sync(added, { style: "clear" });
+    for (let ms = 0; ms <= 1000; ms += 50) at(ms);
+    // The call lands: the same object, now in the document.
+    view.sync(run(base, { type: "insert_nodes", nodes: [{ ...ball }], parent: null }), { style: "clear", skip: new Set(["ball"]) });
+    expect(view.objectOf("ball")!.scale.x).toBe(1);
+    expect(view.glowing()).toEqual([]);
+  });
+
+  it("lets go of everything when a game takes the objects over", () => {
+    const { view, at, mesh } = timed();
+    const own = mesh("box").material;
+    view.hold(new Map([["box", { preview: false }]]));
+    at(16);
+    view.settle();
+    expect(mesh("box").material).toBe(own);
+    expect(at(32)).toBe(false);
+  });
+});
