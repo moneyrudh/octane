@@ -248,12 +248,17 @@ class ResponseAssembler {
       }
       if (piece.id) call.id = piece.id;
       if (piece.function?.name) call.name += piece.function.name;
-      if (piece.function?.arguments) call.json += piece.function.arguments;
+      const more = piece.function?.arguments ?? "";
+      call.json += more;
       if (!call.announced && call.name !== "") {
         // Some local servers send no id. The loop needs one to match the result to the call.
         if (call.id === "") call.id = `call_${crypto.randomUUID()}`;
         call.announced = true;
         this.onDelta({ type: "tool_call_started", id: call.id, name: call.name });
+        // Whatever arguments arrived before the call could be announced are passed on now.
+        if (call.json !== "") this.onDelta({ type: "tool_call_input", id: call.id, json: call.json });
+      } else if (call.announced && more !== "") {
+        this.onDelta({ type: "tool_call_input", id: call.id, json: more });
       }
     }
   }
