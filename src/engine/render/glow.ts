@@ -95,11 +95,16 @@ export class ChangeGlow {
     if (glows.length === 0) return;
 
     // Each glowing mesh is drawn in a flat color that says how bright its glow is.
+    // A mesh can be in two glows at once, its own and that of the group it is in. It is drawn
+    // for the first only: taking its material a second time would lose the one to give back.
     const swapped: [Mesh, Material | Material[]][] = [];
+    const taken = new Set<Mesh>();
     glows.forEach((glow, index) => {
       const material = (this.materials[index] ??= new MeshBasicMaterial({ toneMapped: false }));
       material.color.setRGB(glow.strength, glow.pale ? 1 : 0, 0);
       for (const mesh of glow.meshes) {
+        if (taken.has(mesh)) continue;
+        taken.add(mesh);
         swapped.push([mesh, mesh.material]);
         mesh.material = material;
         mesh.layers.enable(GLOW_LAYER);

@@ -13,6 +13,7 @@ import type { ModelSource } from "./assets";
 import { TransformGizmo, type GizmoMode, type GizmoSpace, type TransformEdit } from "./gizmo";
 import { Grid } from "./grid";
 import type { EffectStyle } from "./effects";
+import type { Hold } from "./hold";
 import { ChangeGlow } from "./glow";
 import { SelectionOutline } from "./outline";
 import { SceneView } from "./SceneView";
@@ -35,6 +36,10 @@ export interface ViewportState {
   readonly snap: boolean;
   /** How the change that led to `scene` is shown. See effects.ts. Nothing is animated without it. */
   readonly effect?: EffectStyle;
+  /** Nodes in `scene` that need no entrance, because they were already on screen as previews. */
+  readonly skip?: ReadonlySet<string>;
+  /** The nodes the agent holds, and which of them are previews that are not in the document yet. See hold.ts. */
+  readonly held?: ReadonlyMap<string, Hold>;
 }
 
 /** A pointer that travels further than this between press and release was a drag, not a click. */
@@ -96,7 +101,7 @@ export class Viewport {
     // all), so by the next frame `update` reports nothing new. Redraw whenever they say so.
     this.orbit.addEventListener("change", () => this.invalidate());
 
-    this.view = new SceneView(this.three, models, { helpers: true });
+    this.view = new SceneView(this.three, models, { helpers: true, accent });
     this.view.onChange = () => this.refreshOutline();
     this.three.add(this.grid);
     this.outline = new SelectionOutline(accent);
@@ -132,7 +137,8 @@ export class Viewport {
     this.state = state;
     // While a game is shown the editor's scene waits; it is drawn again when the game leaves.
     if (this.stage) return;
-    const sceneChanged = this.view.sync(state.scene, { style: state.effect ?? "none", still: this.still.matches });
+    const sceneChanged = this.view.sync(state.scene, { style: state.effect ?? "none", still: this.still.matches, skip: state.skip });
+    if (sceneChanged || state.held !== previous?.held) this.view.hold(state.held ?? NOTHING_HELD);
     if (sceneChanged || state.selection !== previous?.selection) this.refreshOutline();
     this.gizmo.setMode(state.mode);
     this.gizmo.setSpace(state.space);
@@ -406,6 +412,8 @@ export class Viewport {
     return new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
   }
 }
+
+const NOTHING_HELD: ReadonlyMap<string, Hold> = new Map();
 
 /** A raycast also hits hidden objects; this tells whether the user can actually see one. */
 function isShown(object: Object3D): boolean {
