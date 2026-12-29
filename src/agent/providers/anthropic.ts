@@ -253,7 +253,9 @@ class ResponseAssembler {
           block.text += text;
           this.onDelta({ type: "text", text });
         } else if (block.kind === "tool_call" && delta.type === "input_json_delta") {
-          block.json += asString(delta["partial_json"]);
+          const json = asString(delta["partial_json"]);
+          block.json += json;
+          if (json !== "") this.onDelta({ type: "tool_call_input", id: block.id, json });
         } else if (block.kind === "reasoning" && delta.type === "thinking_delta") {
           const text = asString(delta["thinking"]);
           block.raw["thinking"] = asString(block.raw["thinking"]) + text;

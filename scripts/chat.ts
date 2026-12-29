@@ -113,7 +113,7 @@ async function main(): Promise<void> {
 
   let lastDelta: StreamDelta["type"] | undefined;
   const onDelta = (delta: StreamDelta) => {
-    if (delta.type === "tool_call_started") return; // the full call is printed from the log
+    if (delta.type === "tool_call_started" || delta.type === "tool_call_input") return; // the full call is printed from the log
     if (delta.type !== lastDelta) process.stdout.write("\n");
     lastDelta = delta.type;
     process.stdout.write(delta.type === "reasoning" ? dim(delta.text) : delta.text);

@@ -202,7 +202,7 @@ describe("anthropic response", () => {
       usage: { inputTokens: 412, outputTokens: 96, cacheReadTokens: 1800, cacheWriteTokens: 0 },
     });
 
-    expect(deltas).toEqual([
+    expect(deltas.filter((delta) => delta.type !== "tool_call_input")).toEqual([
       { type: "reasoning", text: "Two independent lookups, " },
       { type: "reasoning", text: "so call both at once." },
       { type: "text", text: "Let me check — " },
@@ -210,6 +210,10 @@ describe("anthropic response", () => {
       { type: "tool_call_started", id: "toolu_01A", name: "calculate" },
       { type: "tool_call_started", id: "toolu_01B", name: "get_time" },
     ]);
+    // The arguments of each call arrive in pieces, which join up to the JSON of the finished call.
+    const written = (id: string) => deltas.flatMap((delta) => (delta.type === "tool_call_input" && delta.id === id ? [delta.json] : [])).join("");
+    expect(JSON.parse(written("toolu_01A"))).toEqual({ expression: "(3 + 4) * 2.5" });
+    expect(deltas.findIndex((delta) => delta.type === "tool_call_input")).toBeGreaterThan(deltas.findIndex((delta) => delta.type === "tool_call_started"));
   });
 
   it("gives the same result whatever size the network chunks are", async () => {

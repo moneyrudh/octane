@@ -96,7 +96,9 @@ export interface ModelResponse {
 export type StreamDelta =
   | { type: "text"; text: string }
   | { type: "reasoning"; text: string }
-  | { type: "tool_call_started"; id: string; name: string };
+  | { type: "tool_call_started"; id: string; name: string }
+  /** More of a tool call's arguments: the next piece of their JSON text. The pieces of one call, in order, make up the whole. */
+  | { type: "tool_call_input"; id: string; json: string };
 
 export interface Provider {
   /** Short provider name, e.g. "anthropic" or "deepseek". */

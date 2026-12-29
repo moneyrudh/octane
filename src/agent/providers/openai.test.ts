@@ -159,12 +159,15 @@ describe("openai-compatible response", () => {
       stopReason: "tool_calls",
       usage: { inputTokens: 260, outputTokens: 41, cacheReadTokens: 640, cacheWriteTokens: 0 },
     });
-    expect(deltas).toEqual([
+    expect(deltas.filter((delta) => delta.type !== "tool_call_input")).toEqual([
       { type: "text", text: "Checking " },
       { type: "text", text: "both." },
       { type: "tool_call_started", id: "call_A", name: "calculate" },
       { type: "tool_call_started", id: "call_B", name: "get_time" },
     ]);
+    // The arguments of each call arrive in pieces, which join up to the JSON of the finished call.
+    const written = (id: string) => deltas.flatMap((delta) => (delta.type === "tool_call_input" && delta.id === id ? [delta.json] : [])).join("");
+    expect(JSON.parse(written("call_A"))).toEqual({ expression: "6*7" });
   });
 
   it("gives the same result whatever size the network chunks are", async () => {
