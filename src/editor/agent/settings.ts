@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { anthropic, OPENAI_COMPATIBLE_BASE_URLS, openAICompatible, type Provider } from "../../agent";
+import { practiceModel } from "./practice";
 
 export interface ProviderInfo {
   readonly label: string;
@@ -23,10 +24,13 @@ export const PROVIDERS = {
   deepseek: { label: "DeepSeek", defaultModel: "deepseek-chat", modelHint: "deepseek-chat", needsKey: true, vision: false },
   groq: { label: "Groq", defaultModel: "", modelHint: "the name of a model", needsKey: true, vision: false },
   ollama: { label: "Ollama (on this computer)", defaultModel: "", modelHint: "a model you have pulled", needsKey: false, vision: false },
+  // Not a model: fixed turns for working on the editor without paying for one. See practice.ts.
+  practice: { label: "Practice (no model, free)", defaultModel: "practice", modelHint: "nothing to choose", needsKey: false, vision: true },
 } as const satisfies Record<string, ProviderInfo>;
 
 export type ProviderId = keyof typeof PROVIDERS;
-export const PROVIDER_IDS = Object.keys(PROVIDERS) as ProviderId[];
+/** The providers on offer. The practice model is for development, so a built app does not list it. */
+export const PROVIDER_IDS = (Object.keys(PROVIDERS) as ProviderId[]).filter((id) => id !== "practice" || import.meta.env.DEV);
 
 const perProvider = <T extends z.ZodType>(value: T) => z.partialRecord(z.enum(PROVIDER_IDS), value);
 
@@ -87,6 +91,7 @@ export function makeProvider(settings: AgentSettings): Provider | undefined {
   const { provider } = settings;
   const model = modelOf(settings);
   const apiKey = settings.keys[provider]?.trim() || undefined;
+  if (provider === "practice") return practiceModel();
   if (provider === "anthropic") return anthropic({ apiKey: apiKey ?? "", model });
   return openAICompatible({ id: provider, baseUrl: OPENAI_COMPATIBLE_BASE_URLS[provider], model, apiKey, vision: canSee(settings) });
 }

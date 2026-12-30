@@ -103,5 +103,6 @@ Parked ideas: background "characters" (long-running agents with triggers and sco
 - Write tests for the agent core (event log, adapters, tool parsing, fallbacks). Never make real API calls in tests; use recorded responses.
 - `npm run eval` runs the eval suite against a real model with the user's key, which costs money. Run it only when the user asks. When a case is added or its check changes, give it a right and a wrong script in `src/evals/cases.test.ts`, so the check itself is tested without a model.
 - When the sandbox or what a program can call changes, check in a real browser that a program still cannot reach the network or the page's storage. The same goes for game scripts. The unit tests run programs and games under Node's `vm`, which shows that they work, not that the walls hold.
+- To work on the editor without paying a provider, choose "Practice (no model, free)" as the agent's provider in a development build. It plays fixed turns through the real loop and tools (`src/editor/agent/practice.ts`): a street, a long forest, a call that fails, a change to the selected object, a question. It tests the editor, not a model's judgment. When a behaviour needs a new kind of turn to be seen, add one there.
 - Never hardcode or log API keys.
 - Keep the agent fast: measure time to first token and avoid blocking the render loop.

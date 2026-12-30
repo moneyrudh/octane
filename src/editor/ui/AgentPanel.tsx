@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { PendingQuestion } from "../agent/session";
 import { canSee, isReady, PROVIDER_IDS, PROVIDERS, type AgentSettings, type ProviderId } from "../agent/settings";
+import { PRACTICE_IDEAS } from "../agent/practice";
 import { threadItems, type ThreadItem } from "../agent/thread";
 import { useAgent, useAgentSettings, useAgentState, useEditor, useEditorState } from "../hooks";
 import { WORDS } from "../words";
@@ -59,6 +60,8 @@ function Chat() {
   const { session } = useAgent();
   const editor = useEditor();
   const lastTurn = useEditorState((state) => state.lastTurn);
+  // With the practice model, the ideas on offer are the turns it knows.
+  const practising = useAgentSettings().provider === "practice";
   const events = useAgentState((state) => state.events);
   const running = useAgentState((state) => state.running);
   const streaming = useAgentState((state) => state.streaming);
@@ -87,7 +90,7 @@ function Chat() {
       <Thread items={items} waiting={running && !question ? (streaming ?? { text: "", tool: undefined }) : undefined} question={question} />
       {items.length === 0 && !running && (
         <div className="flex shrink-0 flex-wrap gap-[5px]">
-          {IDEAS.map((idea) => (
+          {(practising ? PRACTICE_IDEAS : IDEAS).map((idea) => (
             <button
               key={idea}
               type="button"
